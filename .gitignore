@@ -1,0 +1,12 @@
+bin/
+obj/
+dist/
+release/
+.vs/
+*.user
+# Someone's own Winii library, music and transfer files
+data/
+music/
+*.winii
+# Discord's kit has its own license, so it isn't in this repo (see README)
+native/discord_partner_sdk.dll

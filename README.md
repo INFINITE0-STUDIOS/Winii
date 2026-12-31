@@ -1,0 +1,108 @@
+<p align="center"><img src="docs/logo.svg" alt="Winii" width="360"></p>
+
+<p align="center">A bright, bubbly home for every game and app on your Windows PC, with little critters that hang out while you pick something to play.</p>
+
+![Winii's home screen](docs/home.jpg)
+
+The games in these pictures are made up.
+
+## Download
+
+Get it from the [**Releases** page](https://github.com/INFINITE0-STUDIOS/Winii/releases/latest):
+
+- **Winii-Setup.exe** installs Winii with a Start menu shortcut and an uninstaller.
+- **Winii.zip** needs no installing. Unzip it anywhere you can save files (not Program Files) and open `Winii.exe`.
+
+You need 64-bit Windows 10 (version 2004 or newer) or Windows 11. Winii also uses Microsoft Edge WebView2, which Windows 11 already has. If Winii says it's missing, [get it from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+Winii isn't code signed, so Windows may show a "Windows protected your PC" message the first time.
+
+## Features
+
+**Your library**
+- Finds games from Steam, Epic Games, GOG and Xbox by itself, along with your other PC apps
+- Emulators and their games, sorted by console
+- Groups, folders, favorites, search and drag to rearrange
+- Box art, banners and logos from SteamGridDB, or your own pictures
+- Play time, RetroAchievements and a "What should I play?" picker
+- Widgets for pictures, notes, music, weather, your calendar and more
+
+**Playing**
+- Works with a controller, mouse, keyboard or touch
+- Shows which controllers are connected, with their batteries
+- A menu over your running game, and screenshots with <kbd>Alt</kbd> + <kbd>`</kbd>
+- Backs up emulator saves after you play
+
+**Shop and emulators**
+- Browse the PC stores in one place
+- Look up retro games, their emulators and fan-made PC versions. Winii doesn't offer game downloads for these
+- Install emulators and PC versions from their official pages, and keep them updated
+
+**Everything else**
+- A plaza of critters, with a real day and night, the real moon phase and decorations for holidays and your birthday
+- Themes you can make and share, your own music and a screensaver
+- Calendar with holidays and reminders, weather, and notes
+- Spotify player with lyrics, and Discord status, friends and calls
+- File, browser, sound, Bluetooth, display and power controls
+- A second screen, if you have one
+- Tells you when a new version of Winii is out, and installs it from Settings
+- Transfer data: move everything to a new PC in one file
+
+![The calendar](docs/calendar.jpg)
+
+![Settings](docs/settings.jpg)
+
+## How it works
+
+Winii is a Windows program written in C# (.NET 8, WPF). What you see is a web page made with plain HTML, CSS and JavaScript, shown inside the program with WebView2. The two sides send each other messages:
+
+1. **Finding games.** The C# side reads the files and settings that Steam, Epic, GOG, Xbox and Windows keep on your PC, and looks through your emulator game folders (`Scanner.cs`, `XboxGames.cs`, `PcApps.cs`).
+2. **Showing them.** It sends the list to the page, which draws the grid, panels and plaza (`ui/app.js`, `ui/plaza.js`).
+3. **Opening them.** When you choose a game, the page asks the C# side to start it. Winii then keeps track of play time and can back up saves (`PlayTimer.cs`, `Saves.cs`).
+4. **Remembering.** Your settings and layout are saved in a `data` folder beside `Winii.exe`.
+
+| Where | What |
+| --- | --- |
+| `MainWindow.xaml.cs` | The window, and every message between the two sides |
+| `Store.cs` | Everything you change, and how it's saved |
+| `Shop.cs`, `RetroShop.cs`, `Installs.cs`, `Updates.cs` | The shop, installing and updating |
+| `Spotify.cs`, `DiscordLink.cs`, `DiscordFriends.cs` | Connected services |
+| `SelfUpdate.cs` | New versions of Winii, from this repo's releases |
+| `Transfer.cs` | Moving to another PC |
+| `ui/` | The whole interface |
+
+### Updates
+
+Winii checks this repo's latest release when it opens and every six hours after that. If it's newer, you get one notification, and **Settings > Updates** can install it. Winii compares the download with the SHA-256 that GitHub lists before running it.
+
+### Your data
+
+Winii has no account or server of its own. It goes online for things like art, stores, weather, updates and the services you connect. Keys and sign-ins are encrypted by Windows for your user account. Uninstalling leaves your `data` and `music` folders in place, so delete those yourself if you don't want them.
+
+## Building it yourself
+
+You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+
+```powershell
+dotnet build
+```
+
+To make the downloads, publish it, then build the installer with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained -p:DebugType=none -o release\Winii
+```
+
+```powershell
+ISCC installer\Winii.iss
+```
+
+The version number is in `Winii.csproj`. For Winii to find an update, tag the release with that number (like `v1.1.0`) and attach `Winii-Setup.exe`.
+
+Discord friends and calls need Discord's Social SDK, which has its own license and isn't in this repo. Get it from Discord's developer site and put `discord_partner_sdk.dll` in a folder named `native`. Everything else works without it.
+
+## License
+
+Winii is under the [GNU GPL v3](LICENSE). As an extra permission under section 7 of that license, you may combine Winii with Discord's Social SDK and Microsoft's WebView2 and share the result. Those parts keep their own licenses.
+
+Winii is a fan project. It isn't made by, or connected to, Nintendo, Valve, Epic Games, GOG, Microsoft, Spotify, Discord or any other company it works with.
