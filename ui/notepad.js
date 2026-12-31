@@ -106,11 +106,13 @@ function padSave() {
   clearTimeout(padTimer); const n = PEN; if (!n?.dirty || n.saving) return; const text = mdText(n.paper), name = n.name.trim() || (n.paper.innerText.trim().split('\n')[0] || '').slice(0, 40).trim(); if (!n.file && !text && !name) { n.dirty = false; padSay(''); return; }
   n.dirty = false; n.saving = true; PAD_WAIT[n.key] = n; n.sent = n.name.trim(); if (!n.file) n.asked = n.sent; send('pad', { op: 'write', key: n.key, file: n.file, v: n.v, name, text });
 }
-const PAD_WAIT = {};
+const PAD_WAIT = {}, PAD_NAME = {}; // notes being saved, and ones being renamed
+// It couldn't be saved, so it's tried again until it can
+function padFailed(m) { const n = PAD_WAIT[m.key]; if (!n) return; delete PAD_WAIT[m.key]; n.saving = false; n.dirty = true; if (n === PEN) padSay('Not saved yet'); setTimeout(() => { if (n.dirty && !n.saving) padDone(n); }, 10000); }
 function padSavedMessage(m) {
   const n = PAD_WAIT[m.key]; if (!n) return; delete PAD_WAIT[m.key]; n.saving = false; n.file = m.file; n.v = m.v; if (m.copied) toast('Another program changed this note, so yours was saved as a copy');
-  const is = m.file.replace(/\.md$/i, ''); if (n.sent && n.sent !== is && n.sent !== n.asked && !m.copied) { n.asked = n.sent; send('pad', { op: 'rename', file: n.file, to: n.sent }); return; } padDone(n);
+  const is = m.file.replace(/\.md$/i, ''); if (n.sent && n.sent !== is && n.sent !== n.asked && !m.copied) { n.asked = n.sent; PAD_NAME[n.file] = n; send('pad', { op: 'rename', file: n.file, to: n.sent }); return; } padDone(n);
 }
 function padDone(n) { if (n.dirty) { const now = PEN; PEN = n; padSave(); PEN = now; return; } if (n === PEN) padSay('Saved'); n.after.splice(0).forEach(f => f()); }
-function padRenamed(m) { const g = layers.find(l => l.pads); if (g?.focus === 'pn-' + m.from) g.focus = 'pn-' + m.to; if (PEN?.file === m.from) { PEN.file = m.to; padDone(PEN); } }
+function padRenamed(m) { const g = layers.find(l => l.pads); if (g?.focus === 'pn-' + m.from) g.focus = 'pn-' + m.to; const n = PAD_NAME[m.from] || (PEN?.file === m.from ? PEN : null); delete PAD_NAME[m.from]; if (n) { n.file = m.to; padDone(n); } }
 function padSaved(then) { if (!PEN.dirty && !PEN.saving) return then(); PEN.after.push(then); padSave(); }

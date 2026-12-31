@@ -72,9 +72,9 @@ public class RetroSite
     {
         var file = Path.Combine(CacheDir, console + ".json");
         if (File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromDays(7))
-            try { if (JsonNode.Parse(await File.ReadAllTextAsync(file)) is JsonArray saved) return saved; } catch (JsonException) { }
+            try { if (JsonNode.Parse(await File.ReadAllTextAsync(file)) is JsonArray saved) return saved; } catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { }
         var list = await Get("API_GetGameList.php", $"i={console}&f=1&h=1") as JsonArray ?? new();
-        if (list.Count > 0) { Directory.CreateDirectory(CacheDir); await File.WriteAllTextAsync(file, list.ToJsonString()); }
+        if (list.Count > 0) try { Directory.CreateDirectory(CacheDir); await File.WriteAllTextAsync(file, list.ToJsonString()); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // it's only asked for again next time
         return list;
     }
 

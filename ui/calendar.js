@@ -30,7 +30,7 @@ const evRemind = e => e.remind < 0 ? 'No reminder' : e.remind === 0 ? 'Reminder 
 const evUnits = m => m && m % 1440 === 0 ? [m / 1440, 'days'] : m && m % 60 === 0 ? [m / 60, 'hours'] : [m, 'minutes'];
 function openEvent(id) {
   push(() => {
-    const e = findEvent(id); if (!e) { setTimeout(back); return h('div'); } const app = e.app && byId(e.app);
+    const e = findEvent(id); if (!e) return isGone(); const app = e.app && byId(e.app);
     return h('section', { className: 'panel' }, h('div', { className: 'scroll' }, h('h2', { className: 'evname', style: `--c:${EV_COLORS[e.color] || EV_COLORS[0]}` }, e.name),
       h('p', { className: 'evwhen' }, [calDay(e.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), e.time ? calTime(e.time) : 'All day', e.repeat ? REPEATS.find(r => r[0] === e.repeat)?.[1] : ''].filter(Boolean).join(' · ')), h('p', { className: 'note' }, e.special ? 'Winii tells you that morning' : evRemind(e)), e.notes ? h('p', { className: 'evnotes' }, e.notes) : null,
       e.special ? h('div', { className: 'row' }, e.birthday ? item('ev-birth', 'Change birthday', () => { back(); openBirthday(); }) : null, item('ev-ok', 'Done', back, 'go')) : h('div', { className: 'row' }, app ? item('ev-app', `Open ${app.name}`, () => { back(); openGame(app.id); }, 'go') : null, item('ev-edit', 'Edit', () => { back(); editEvent(e); }, app ? '' : 'go'), item('ev-del', 'Delete', () => sheet(e.repeat ? 'Delete this event and all its repeats?' : 'Delete this event?', () => [item('ed-yes', 'Delete', () => { back(); back(); send('event', { op: 'delete', id: e.id }); toast('Event deleted'); }), item('ed-no', 'Keep it', back)], 'ed-no')))));

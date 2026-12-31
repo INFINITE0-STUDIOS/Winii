@@ -28,7 +28,7 @@ public static class SteamAchievements
                 Cache[app] = (stamp, list);
                 return list;
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException) { return known.List ?? new(); } // Steam is writing it
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) { return known.List ?? new(); } // Steam is writing it
         }
     }
 

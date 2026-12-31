@@ -36,8 +36,9 @@ public static class Icons
             var src = Imaging.CreateBitmapSourceFromHBitmap(hbmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(src));
-            using var o = File.Create(png);
-            enc.Save(o);
+            // Under another name until it's whole, so a half-written one is never shown
+            var part = $"{png}.{Guid.NewGuid():N}.part"; using (var o = File.Create(part)) enc.Save(o);
+            try { File.Move(part, png, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && File.Exists(png)) { File.Delete(part); }
         }
         finally { DeleteObject(hbmp); }
         return png;

@@ -1,6 +1,8 @@
 const $ = s => document.querySelector(s);
 const host = window.chrome?.webview;
-const send = (cmd, data = {}) => host?.postMessage({ cmd, ...data });
+// The page a save came from. Its answer closes that page, unless the user already left it
+let savedFrom = null; const SAVES = new Set(['saveSystem', 'saveGroup', 'saveKey', 'saveRetro', 'saveSteam', 'saveDiscord', 'rename']);
+const send = (cmd, data = {}) => { if (SAVES.has(cmd)) savedFrom = layers.at(-1); host?.postMessage({ cmd, ...data }); };
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -531,7 +533,7 @@ function openFolder(id) {
   let name = null; // what is being typed, until it is saved
   const save = () => { const f = rawFolder(id), n = name?.trim(); name = null; if (f && n && n !== f.name) { f.name = n; send('layout', { group: tab, order: S.orders[tab] || [], folders: S.folders[tab], tabs: S.tabs }); render(); } };
   push(() => {
-    const f = folderOf(id); if (!f) { setTimeout(back); return h('div'); }
+    const f = folderOf(id); if (!f) return isGone();
     return h('section', { className: 'panel folderp' }, h('div', { className: 'scroll' },
       h('span', { className: 'item box title', data: { f: '', k: 'name' } }, h('input', { value: name ?? f.name, maxLength: 30, spellcheck: false, ariaLabel: 'Folder name', oninput: e => name = e.target.value, onchange: save })),
       h('div', { id: 'fgrid' }, f.games.map((g, i) => tile(g, i)))));
@@ -562,6 +564,8 @@ function hints() {
 
 // ---------- panels ----------
 function push(renderPanel, focus) { layers.push({ render: renderPanel, focus }); Sound.play('ok'); drawLayer(); }
+// For a page whose game, folder or event doesn't exist anymore: it closes itself, once
+function isGone() { const l = layers.at(-1); setTimeout(() => { if (layers.at(-1) === l) back(); }); return h('div'); }
 function drawLayer() {
   const o = $('#overlay'), top = layers.at(-1); o.hidden = !top;
   if (o.shown) o.shown.at = o.lastElementChild?.querySelector('.scroll')?.scrollTop || 0;
@@ -778,7 +782,7 @@ function updateButton(g) {
 function openGame(id) {
   send('achievements', { id });
   push(() => {
-    const g = byId(id); if (!g) { setTimeout(back); return h('div'); }
+    const g = byId(id); if (!g) return isGone();
     const a = g.art, wide = a.banner || a.hero, pic = (src, cls) => h('img', { src, className: cls, alt: '' });
     const hero = h('div', { className: 'hero' },
       wide ? pic(wide, 'bg') : a.box ? pic(a.box, 'bg blur') : a.cover || a.header ? pic(a.cover || a.header, 'bg blur') : null,
@@ -805,7 +809,7 @@ function openGame(id) {
   layers.at(-1).game = id;
 }
 function openGroups(id) {
-  push(() => h('section', { className: 'panel' }, h('div', { className: 'scroll' }, h('h2', {}, `Groups for ${byId(id)?.name}`),
+  push(() => !byId(id) ? isGone() : h('section', { className: 'panel' }, h('div', { className: 'scroll' }, h('h2', {}, `Groups for ${byId(id)?.name}`),
     h('p', { className: 'note' }, 'Pick a group to add this to it or take it out.'),
     h('div', { className: 'row' }, autoGroups().map(t => { const inIt = inGroup(t, byId(id)); return item('a-' + t.id, [inIt ? h('span', { className: 'tick' }) : null, t.name], () => { Sound.play('ok'); toggleGroup(t, byId(id)); }, inIt ? 'on' : ''); })),
     h('h3', {}, 'Your groups'),
@@ -966,10 +970,10 @@ function onMessage(m) {
   if (m.type === 'toast') toast(m.text, m.error);
   if (m.type === 'retro') retroMessage(m);
   if (m.type === 'weather') weatherMessage(m);
-  if (m.type === 'pads') padsMessage(m); if (m.type === 'padText') padTextMessage(m); if (m.type === 'padSaved') padSavedMessage(m); if (m.type === 'padRenamed') padRenamed(m);
+  if (m.type === 'pads') padsMessage(m); if (m.type === 'padText') padTextMessage(m); if (m.type === 'padSaved') padSavedMessage(m); if (m.type === 'padFailed') padFailed(m); if (m.type === 'padRenamed') padRenamed(m);
   if (m.type === 'gameClosed') stopStarting(); if (m.type === 'gameBegan') saverGameOn(m); if (m.type === 'gameEnded') saverGameOver(m.id);
   if (m.type === 'picked') { draft[m.field] = m.path; if (m.field === 'exe' && !draft.name) draft.name = m.path.split('\\').pop().replace(/\.exe$/i, ''); drawLayer(); }
-  if (m.type === 'systemSaved' || m.type === 'groupSaved' || m.type === 'keySaved' || m.type === 'renamed') back();
+  if (m.type === 'systemSaved' || m.type === 'groupSaved' || m.type === 'keySaved' || m.type === 'renamed') { if (savedFrom && layers.at(-1) === savedFrom) back(); savedFrom = null; }
   if (m.type === 'artFound' && art?.id === m.id && art.kind === m.kind) { Object.assign(art, m); if (layers.at(-1)?.art) drawLayer(); }
   if (m.type === 'achievements') { ACH[m.id] = m; if (layers.at(-1)?.game === m.id || layers.at(-1)?.achs === m.id) drawLayer(); }
   if (m.type === 'scan') { SCAN = m.total ? m : null; const e = $('#overlay [data-k=scan] em'); if (e) e.textContent = scanText(); }

@@ -33,7 +33,7 @@ public sealed class Media(Action<object?> changed)
         var mine = Interlocked.Increment(ref _asked); await Task.Delay(120); if (mine != _asked) return;
         await _turn.WaitAsync();
         try { changed(await Read()); }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or IOException or OperationCanceledException) { } // the app closed while being asked
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } // the app closed while being asked. Nothing else would catch it here, and Winii would close
         finally { _turn.Release(); }
     }
 

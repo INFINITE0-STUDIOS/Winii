@@ -80,7 +80,7 @@ function keepDisplays() {
 }
 function connectionsMessage(m) {
   if (m.type === 'net') { NET = m.state; if (NET.on === joining) joining = ''; redraw(netPanel); }
-  else if (m.type === 'joined') { joining = ''; if (m.result === 'ok') toast(`Connected to ${m.name}`); else if (m.result === 'password') wifiPassword(m.name, m.tried); else toast(m.result, true); }
+  else if (m.type === 'joined') { joining = ''; if (m.result === 'ok') toast(`Connected to ${m.name}`); else if (m.result === 'password' && !netPanel) toast(`${m.name} needs its password`, true); else if (m.result === 'password') wifiPassword(m.name, m.tried); else toast(m.result, true); }
   else if (m.type === 'speed') { SPEED ||= {}; if (m.part === 'done') SPEED.done = true; else if (m.part === 'error') SPEED.error = true; else { SPEED[m.part] = m.value; SPEED.part = m.part === 'ping' ? 'down' : m.part; } redraw(netPanel); }
   else if (m.type === 'bt') { const found = BT?.found; BT = m.state; if (hunting && !BT.found?.length) BT.found = found; redraw(btPanel); } else if (m.type === 'btfound') { if (BT) BT.found = m.data; redraw(btPanel); } else if (m.type === 'btcode') btCode(m.data); else if (m.type === 'btpaired') { pairing = ''; redraw(btPanel); }
   else if (m.type === 'audio') { const same = JSON.stringify(AUDIO) === JSON.stringify({ speakers: m.speakers, mics: m.mics }); AUDIO = { speakers: m.speakers, mics: m.mics }; if (!same) redraw(audioPanel); }

@@ -22,7 +22,7 @@ public class SteamLibrary
     public string? Key { get; set; }
     public List<OwnedGame> Games { get; private set; } = new();
 
-    public SteamLibrary() { try { if (File.Exists(Saved)) Games = JsonSerializer.Deserialize<List<OwnedGame>>(File.ReadAllText(Saved)) ?? new(); } catch (JsonException) { } }
+    public SteamLibrary() { try { if (File.Exists(Saved)) Games = JsonSerializer.Deserialize<List<OwnedGame>>(File.ReadAllText(Saved)) ?? new(); } catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { } }
 
     /// <summary>Asks Steam again. Returns true when the list changed.</summary>
     public async Task<bool> Refresh(string key)
@@ -43,7 +43,7 @@ public class SteamLibrary
         if (answer?["games"] is not JsonArray list) throw new ArtSiteException("Steam didn't share any games. Make sure the key is from the account you're signed in to");
         var now = list.Select(g => new OwnedGame(g!["appid"]!.ToString(), g["name"]?.ToString() ?? "", (int?)g["playtime_forever"] ?? 0)).Where(g => g.Name != "").OrderBy(g => g.Id).ToList();
         var changed = !now.SequenceEqual(Games); Games = now;
-        if (changed) File.WriteAllText(Saved, JsonSerializer.Serialize(now));
+        if (changed) try { File.WriteAllText(Saved, JsonSerializer.Serialize(now)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // only for when it's offline
         return changed;
     }
 
@@ -62,9 +62,9 @@ public static class Downloads
         foreach (var root in Scanner.SteamRoots())
         {
             var apps = Path.Combine(root, "steamapps"); if (!Directory.Exists(apps)) continue;
-            foreach (var acf in Directory.EnumerateFiles(apps, "appmanifest_*.acf"))
+            foreach (var acf in Scanner.Manifests(apps))
             {
-                string text; try { text = File.ReadAllText(acf); } catch (IOException) { continue; } // Steam is writing it
+                if (Scanner.Manifest(acf) is not { } text) continue;
                 string V(string k) => Regex.Match(text, $"\"{k}\"\\s+\"([^\"]*)\"").Groups[1].Value;
                 long N(string k) => long.TryParse(V(k), out var n) ? n : 0;
                 string id = "steam:" + V("appid"); long flags = N("StateFlags"), done = N("BytesDownloaded"), total = N("BytesToDownload");

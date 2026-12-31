@@ -46,7 +46,8 @@ public static class MsStore
         return (Money(now), off > 0 ? Money(full) : null, off, x["plaintextPassName"]?.ToString().Contains("Game Pass") == true);
     }
 
-    static string Money(decimal amount) => Shop.Money((long)Math.Round(amount * 100), new RegionInfo(Shop.Country).ISOCurrencySymbol);
+    static string Money(decimal amount) => Shop.Money((long)Math.Round(amount * 100), Currency);
+    static string Currency { get { try { return new RegionInfo(Shop.Country).ISOCurrencySymbol; } catch (ArgumentException) { return "USD"; } } }
 
     /// <summary>Apps look best as their icon, games as wide art.</summary>
     static string Picture(JsonNode x, bool wide)

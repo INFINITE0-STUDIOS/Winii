@@ -11,20 +11,20 @@ public static class PcApps
     record Remover(string Name, string Command, string? Folder);
     static readonly string Windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
     static readonly string[] Roots = { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" };
-    static List<Game>? _kept; static DateTime _at;
+    static List<Game>? _kept, _last; static DateTime _at; static int _forgotten; // _last: for when Windows can't be asked
 
     /// <summary>Reading the list takes about a second, so it is kept until something is installed or removed.</summary>
     public static IEnumerable<Game> All()
     {
-        if (_kept != null && DateTime.UtcNow - _at < TimeSpan.FromMinutes(30)) return _kept.Select(Copy).ToList();
+        if (_kept is { } kept && DateTime.UtcNow - _at < TimeSpan.FromMinutes(30)) return kept.Select(Copy).ToList(); var before = _forgotten;
         var found = new List<Game>(); Exception? wrong = null;
         var t = new Thread(() => { try { found = Read(); } catch (Exception ex) { wrong = ex; } }) { IsBackground = true }; // Windows' shell needs this kind of thread
         t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
-        if (wrong != null) { Debug.WriteLine(wrong); return found; }
-        (_kept, _at) = (found, DateTime.UtcNow); return found.Select(Copy).ToList();
+        if (wrong != null) { Debug.WriteLine(wrong); return (_last ?? found).Select(Copy).ToList(); }
+        _last = found; if (before == _forgotten) (_at, _kept) = (DateTime.UtcNow, found); return found.Select(Copy).ToList();
     }
 
-    public static void Forget() => _kept = null;
+    public static void Forget() { Interlocked.Increment(ref _forgotten); _kept = null; }
 
     static Game Copy(Game g) => new() { Id = g.Id, Name = g.Name, Source = g.Source, Group = g.Group, Target = g.Target, Package = g.Package, Remover = g.Remover, RemoverName = g.RemoverName, PartOfWindows = g.PartOfWindows, Art = new(g.Art) };
 

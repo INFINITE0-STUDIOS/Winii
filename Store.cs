@@ -78,13 +78,18 @@ public class Store
     {
         Directory.CreateDirectory(Dir);
         if (!File.Exists(File_)) return new Store();
-        try { return JsonSerializer.Deserialize<Store>(File.ReadAllText(File_), Json) ?? new Store(); }
+        try { var good = JsonSerializer.Deserialize<Store>(Retry(() => File.ReadAllText(File_)), Json) ?? throw new JsonException(); try { File.Copy(File_, Backup, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } return good; }
         catch (JsonException)
         {
-            File.Move(File_, File_ + ".broken", true); // keep the damaged file rather than overwrite it
+            Retry(() => { File.Move(File_, File_ + ".broken", true); return 0; }); // keep the damaged file rather than overwrite it
+            try { if (File.Exists(Backup) && JsonSerializer.Deserialize<Store>(File.ReadAllText(Backup), Json) is { } before) { before.Save(); return before; } } catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { }
             return new Store();
         }
     }
+
+    static readonly string Backup = Path.Combine(Dir, "library.backup.json"); // how it was the last time Winii opened
+    /// <summary>Antivirus and backup programs can hold a file for a moment.</summary>
+    static T Retry<T>(Func<T> f) { for (var i = 0; ; i++) try { return f(); } catch (Exception ex) when (i < 8 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(40); } }
 
     bool _done;
     /// <summary>Writes another set in this one's place. This one can't be saved over it anymore, since Winii starts again right after.</summary>
@@ -97,7 +102,8 @@ public class Store
     {
         if (_done) return;
         var tmp = File_ + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
-        File.Move(tmp, File_, true);
+        var data = JsonSerializer.SerializeToUtf8Bytes(this, Json);
+        // Onto the disk before it takes the old one's place, so losing power halfway can't leave an empty file
+        Retry(() => { using (var o = File.Create(tmp)) { o.Write(data); o.Flush(true); } File.Move(tmp, File_, true); return 0; });
     }
 }

@@ -43,7 +43,7 @@ public class PlayTimer
             foreach (var s in _sessions.ToList())
             {
                 bool on;
-                if (s.Running != null) on = s.Running();
+                if (s.Running != null) { try { on = s.Running(); } catch { on = false; } }
                 else if (s.Process != null) { try { on = !s.Process.HasExited; } catch { on = false; } }
                 else on = running.Any(p => s.Folders!.Any(f => p.StartsWith(f, StringComparison.OrdinalIgnoreCase)));
                 // A long gap between ticks means the PC slept, so don't count it.

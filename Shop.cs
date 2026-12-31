@@ -103,7 +103,7 @@ public static class Shop
         var now = new List<ShopItem>(); var next = new List<ShopItem>();
         foreach (var x in all?["data"]?["Catalog"]?["searchStore"]?["elements"] as JsonArray ?? new())
         {
-            var pics = (x!["keyImages"] as JsonArray ?? new()).ToDictionary(k => k!["type"]!.ToString() + k["url"], k => k!);
+            var pics = (x!["keyImages"] as JsonArray ?? new()).DistinctBy(k => k!["type"]!.ToString() + k["url"]).ToDictionary(k => k!["type"]!.ToString() + k["url"], k => k!);
             string pic = Pic(new[] { "OfferImageWide", "DieselStoreFrontWide", "OfferImageTall" }.Select(t => pics.Values.FirstOrDefault(k => k["type"]!.ToString() == t)?["url"]).FirstOrDefault(u => u != null));
             if (pic != "" && !pic.Contains('?')) pic += "?w=640&h=360&resize=1"; // the originals are huge
             var slug = x["productSlug"]?.ToString() is { Length: > 0 } s && s != "[]" ? s : ((x["offerMappings"] as JsonArray)?.FirstOrDefault() ?? (x["catalogNs"]?["mappings"] as JsonArray)?.FirstOrDefault())?["pageSlug"]?.ToString();

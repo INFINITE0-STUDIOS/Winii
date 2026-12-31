@@ -476,10 +476,11 @@ const Plaza = (() => {
     [...pips.map(p => [p.held ? 9 : p.z, () => drawPip(p)]), ...stations.map((s, i) => [s.z, () => drawStation(s, i)]), ...Seasons.afloat(ctx, project, t, ice)].sort((a, b) => a[0] - b[0]).forEach(d => d[1]());
     drawFall(hz, sh); Seasons.front(ctx, W, H, sh, t); bits.forEach(drawBit); drawBubbles();
   }
-  function frame(now) { if (!running) return; if (lazy && now - last < 31) return requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt); draw(); requestAnimationFrame(frame); }
+  let turn_ = 0; // the one frame that's waiting, so hiding and showing Winii quickly can't leave two going
+  function frame(now) { if (!running) return; turn_ = requestAnimationFrame(frame); if (lazy && now - last < 31) return; const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt); draw(); }
   // Topmost game under the pointer, or -1
   const hit = (x, y) => stations.map((s, i) => [s, i]).filter(([s]) => s.box && x > s.box[0] && x < s.box[0] + s.box[2] && y > s.box[1] && y < s.box[1] + s.box[3]).sort((a, b) => b[0].z - a[0].z)[0]?.[1] ?? -1;
-  function run(on) { if (on === running && last) return; running = on; if (on) { last = performance.now(); requestAnimationFrame(frame); } }
+  function run(on) { if (on === running && last) return; running = on; cancelAnimationFrame(turn_); if (on) { last = performance.now(); turn_ = requestAnimationFrame(frame); } }
   addEventListener('resize', resize); recolor(); resize();
   return Object.assign(api, { chorus, shooter, weather, choose, sky: () => ({ ...SKY, ice, wet, dark, haze }), crowd, sendOff, arrive, calmly(v) { lazy = v; }, set, run, recolor, hit, jiggle, hello, critters, song, heard, touch, took: () => mouse.took, holding: () => !!mouse.held,
     debug: () => ({ pips, bubbles, bits, scenes, spot, M, beats, setMode, dancing, acts: { talk, chat, chase, dance, five, doze }, t }), deck(v) { deckTop = v; } });

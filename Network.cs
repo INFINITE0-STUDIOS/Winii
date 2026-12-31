@@ -11,12 +11,12 @@ namespace Winii;
 /// <summary>What the PC is connected to, Wi-Fi networks nearby, and a speed test. A Wi-Fi password goes straight to Windows and isn't kept.</summary>
 public sealed class Network
 {
-    WiFiAdapter? _wifi; bool _looked; string? _blocked;
+    WiFiAdapter? _wifi; DateTime _looked; string? _blocked;
     static readonly HttpClient Web = new(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.None }) { Timeout = TimeSpan.FromSeconds(40) };
 
     async Task<WiFiAdapter?> Adapter()
     {
-        if (_looked) return _wifi; _looked = true;
+        if (_wifi != null || DateTime.UtcNow - _looked < TimeSpan.FromSeconds(15)) return _wifi; _looked = DateTime.UtcNow; _blocked = null; // asked again later, in case it was allowed or plugged in since
         try { if (await WiFiAdapter.RequestAccessAsync() == WiFiAccessStatus.Allowed) _wifi = (await WiFiAdapter.FindAllAdaptersAsync()).FirstOrDefault(); else _blocked = "Windows isn't letting apps see Wi-Fi. Turn on location for desktop apps in Windows settings"; }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { Debug.WriteLine(ex); }
         return _wifi;
@@ -27,7 +27,7 @@ public sealed class Network
         var now = NetworkInformation.GetInternetConnectionProfile(); var kind = now?.NetworkAdapter?.IanaInterfaceType; var wifi = await Adapter(); string? on = null; List<object> near = new();
         if (wifi != null)
         {
-            if (scan) try { await wifi.ScanAsync(); } catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { _blocked = "Windows isn't letting apps see Wi-Fi. Turn on location for desktop apps in Windows settings"; }
+            if (scan) try { await wifi.ScanAsync(); _blocked = null; } catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { _blocked = "Windows isn't letting apps see Wi-Fi. Turn on location for desktop apps in Windows settings"; }
             try { var mine = await wifi.NetworkAdapter.GetConnectedProfileAsync(); if (mine?.IsWlanConnectionProfile == true) on = mine.WlanConnectionProfileDetails.GetConnectedSsid(); } catch (System.Runtime.InteropServices.COMException) { }
             near = wifi.NetworkReport.AvailableNetworks.Where(n => n.Ssid != "").GroupBy(n => n.Ssid).Select(g => g.MaxBy(n => n.NetworkRssiInDecibelMilliwatts)!).OrderByDescending(n => n.Ssid == on).ThenByDescending(n => n.NetworkRssiInDecibelMilliwatts).Take(30).Select(n => (object)new { name = n.Ssid, bars = (int)n.SignalBars, locked = Locked(n), on = n.Ssid == on }).ToList();
         }

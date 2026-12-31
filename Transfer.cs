@@ -31,7 +31,7 @@ public static class Transfer
         Directory.EnumerateFiles(dir, "*", new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }).Where(f => types.Length == 0 || types.Contains(Path.GetExtension(f).ToLowerInvariant()));
     static string? Text(Store s, string name) => typeof(Store).GetProperty(name)!.GetValue(s) as string;
     static void Set(Store s, string name, string? to) => typeof(Store).GetProperty(name)!.SetValue(s, to);
-    static Store Copy(Store s) => JsonSerializer.Deserialize<Store>(JsonSerializer.Serialize(s, Store.Json), Store.Json)!;
+    public static Store Copy(Store s) => JsonSerializer.Deserialize<Store>(JsonSerializer.Serialize(s, Store.Json), Store.Json)!;
     static byte[] Key(string password, byte[] salt) => Rfc2898DeriveBytes.Pbkdf2(password, salt, Rounds, HashAlgorithmName.SHA256, 32);
 
     /// <summary>Gets everything ready to write while Winii's own lists can't change, then the rest can be done in the background.</summary>

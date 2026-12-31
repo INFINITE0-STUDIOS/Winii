@@ -8,7 +8,7 @@ const SHELVES = {
 const STORES = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', microsoft: 'Microsoft Store', xbox: 'Xbox' };
 const wantKey = (store, view, arg) => [store, view, arg].join(':');
 let SH = {}, siteOn = '', typing = 0;
-function openShop() { setDock(false); SH = { view: 'front' }; push(shopView, 'steam'); Object.assign(layers.at(-1), { shop: true, goBack: shopBack, enter: () => { clearTimeout(typing); const t = SH.typed?.trim(); if (t) load('search', t); } }); }
+function openShop() { setDock(false); SH = { view: 'front' }; push(shopView, 'steam'); Object.assign(layers.at(-1), { shop: true, goBack: shopBack, enter: () => { if (SH.view !== 'shelf') return; clearTimeout(typing); const t = SH.typed?.trim(); if (t) load('search', t); } }); }
 function shopBack() {
   if (SH.view === 'front') return false; if (retroBack()) return true;
   const to = SH.view === 'game' ? { view: 'shelf', store: SH.store, shelf: SH.shelf, items: SH.items, typed: SH.typed } : SH.view === 'site' ? { ...SH, view: SH.store !== 'epic' ? 'game' : SH.site ? 'free' : 'epic' } : SH.view === 'free' ? { ...SH, view: 'epic' } : { view: 'front' };

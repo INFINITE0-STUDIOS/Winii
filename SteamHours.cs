@@ -28,7 +28,7 @@ public static class SteamHours
             (_file, _stamp) = (file, stamp);
             return true;
         }
-        catch (IOException) { return false; } // Steam is writing it; the next refresh will catch up
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; } // Steam is writing it; the next refresh will catch up
     }
 
     public static string? Folder() => Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string s ? Path.GetFullPath(s) : null;

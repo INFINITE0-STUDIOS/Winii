@@ -374,7 +374,7 @@ public partial class MainWindow : Window
             case "copyText": if (S("text") is { Length: < 500 } copied) { try { Clipboard.SetText(copied); Toast("Copied"); } catch (System.Runtime.InteropServices.COMException) { Toast("Windows couldn't copy that. Try again", true); } } break;
             case "spotify":
                 try { Send(new { type = "spotify", id = m["id"], data = await _spotify.Do(S("op"), m, () => PickFile("Choose a picture", "Pictures|*.png;*.jpg;*.jpeg;*.webp;*.bmp")) }); }
-                catch (ArtSiteException ex) { Send(new { type = "spotify", id = m["id"], error = ex.Message }); }
+                catch (Exception ex) { Send(new { type = "spotify", id = m["id"], error = ex.Message }); } // always answered, or the page would wait forever
                 break;
             case "saveDiscord":
                 var app = S("app").Trim(); var secret = S("secret").Trim();
@@ -494,6 +494,7 @@ public partial class MainWindow : Window
                 await KeepSystem(sys); Send(new { type = "systemSaved" });
                 break;
             case "removeSystem":
+                foreach (var w in _store.Widgets.Where(w => w.Tab == "sys:" + S("id")).ToList()) DropWidget(w);
                 _store.Systems.RemoveAll(s => s.Id == S("id"));
                 _store.Orders.Remove("sys:" + S("id")); _store.Folders.Remove("sys:" + S("id"));
                 _store.Save(); await Rescan();
@@ -551,7 +552,7 @@ public partial class MainWindow : Window
     /// <summary>Removes a replaced upload. Only ever touches Winii's own copies.</summary>
     static void DeleteCopy(string? file)
     {
-        if (file != null && file.StartsWith(ArtDir, StringComparison.OrdinalIgnoreCase)) File.Delete(file);
+        if (file != null && file.StartsWith(ArtDir, StringComparison.OrdinalIgnoreCase)) try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // still being shown
     }
 
     void SendPicked(string field, string? path) { if (path != null) Send(new { type = "picked", field, path }); }
@@ -572,11 +573,14 @@ public partial class MainWindow : Window
         Toast("App added");
     }
 
+    int _scans, _shownScan;
     async Task Rescan()
     {
+        var turn = ++_scans;
         // Snapshot on the UI thread; the scan itself can touch slow drives.
         var custom = _store.Custom.ToList(); var owned = _library.Key == null ? new() : _library.Games; var systems = _store.Systems.ToList();
         var found = await Task.Run(() => { SteamHours.Refresh(); return Scanner.All(custom, systems, owned); });
+        if (turn < _shownScan) return; _shownScan = turn; // one that started later is already showing
         foreach (var g in found)
         {
             ApplyOwnArt(g);
@@ -808,7 +812,7 @@ public partial class MainWindow : Window
     async Task PadDo(string op, string name, JsonObject m)
     {
         if (op == "list") { SendPads(); return; }
-        if (op == "write") { var saved = Notepad.Write(name, m["v"]?.ToString() ?? "", m["name"]?.ToString() ?? "", m["text"]?.ToString() ?? ""); Send(new { type = "padSaved", key = m["key"]?.ToString(), file = Path.GetFileName(saved), v = Notepad.Version(saved), copied = name != "" && name != Path.GetFileName(saved) }); SendPads(); return; }
+        if (op == "write") { string saved; try { saved = Notepad.Write(name, m["v"]?.ToString() ?? "", m["name"]?.ToString() ?? "", m["text"]?.ToString() ?? ""); } catch { Send(new { type = "padFailed", key = m["key"]?.ToString() }); throw; } Send(new { type = "padSaved", key = m["key"]?.ToString(), file = Path.GetFileName(saved), v = Notepad.Version(saved), copied = name != "" && name != Path.GetFileName(saved) }); SendPads(); return; }
         if (Notepad.Find(name) is not { } full) { SendPads(); throw new Exception("That note isn't there anymore"); }
         switch (op)
         {
@@ -817,7 +821,7 @@ public partial class MainWindow : Window
             case "copy": try { Clipboard.SetText(Notepad.Read(full) is { Length: > 0 } t ? t : " "); Toast("Copied"); } catch (System.Runtime.InteropServices.COMException) { Toast("Windows couldn't copy that. Try again", true); } return;
             case "fav": if (!_store.PadFavs.Remove(name)) _store.PadFavs.Add(name); _store.Save(); break;
             case "delete": Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(full, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); Toast("Moved to the Recycle Bin"); break;
-            case "rename": { var now = Path.GetFileName(Notepad.Rename(full, m["to"]?.ToString() ?? "")); var i = _store.PadFavs.IndexOf(name); if (i >= 0) { _store.PadFavs[i] = now; _store.Save(); } var shown = _store.Widgets.Where(w => w.Note == name).ToList(); if (shown.Count > 0 && now != name) { shown.ForEach(w => w.Note = now); SaveAndSend(); } Send(new { type = "padRenamed", from = name, to = now }); break; }
+            case "rename": { string now; try { now = Path.GetFileName(Notepad.Rename(full, m["to"]?.ToString() ?? "")); } catch { Send(new { type = "padRenamed", from = name, to = name }); throw; } var i = _store.PadFavs.IndexOf(name); if (i >= 0) { _store.PadFavs[i] = now; _store.Save(); } var shown = _store.Widgets.Where(w => w.Note == name).ToList(); if (shown.Count > 0 && now != name) { shown.ForEach(w => w.Note = now); SaveAndSend(); } Send(new { type = "padRenamed", from = name, to = now }); break; }
             case "export":
                 var d = new SaveFileDialog { Title = "Export note", Filter = "Markdown|*.md|Plain text|*.txt", DefaultExt = ".md", FileName = Path.GetFileNameWithoutExtension(name) };
                 if (d.ShowDialog(this) == true) { if (d.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) await File.WriteAllTextAsync(d.FileName, Notepad.Plain(Notepad.Read(full)).Replace("\n", "\r\n")); else if (!d.FileName.Equals(full, StringComparison.OrdinalIgnoreCase)) await Task.Run(() => File.Copy(full, d.FileName, true)); Toast("Note exported"); } return;
@@ -852,7 +856,7 @@ public partial class MainWindow : Window
     static string? WidgetFile(string? name) => name != null && name == Path.GetFileName(name) && Path.Combine(WidgetDir, name) is var full && File.Exists(full) ? full : null;
     static IEnumerable<string> FilesOf(Widget w) => (w.Shots ?? new()).Select(s => s.File).Append(w.File ?? "").Where(f => f != "");
     /// <summary>Deletes Winii's own copies of these, unless some widget still shows them.</summary>
-    void Unused(IEnumerable<string> files) { foreach (var name in files.Distinct().ToList()) if (!_store.Widgets.SelectMany(FilesOf).Contains(name) && WidgetFile(name) is { } f) try { File.Delete(f); } catch (IOException) { } }
+    void Unused(IEnumerable<string> files) { foreach (var name in files.Distinct().ToList()) if (!_store.Widgets.SelectMany(FilesOf).Contains(name) && WidgetFile(name) is { } f) try { File.Delete(f); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
     void DropWidget(Widget w) { _store.Widgets.Remove(w); Unused(FilesOf(w)); }
     void WidgetDo(string op, JsonObject m)
     {
@@ -1092,6 +1096,7 @@ public partial class MainWindow : Window
             _store.Settings["updateTold"] = v; Notify("update", $"Winii {v} is ready", "Update it in Settings", "winii");
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException) { if (asked) throw new Exception("Winii couldn't reach GitHub. Try again later"); }
+        catch (Exception) when (!asked) { }
         finally { _selfAsking = false; SendMe(); }
     }
 
@@ -1145,7 +1150,7 @@ public partial class MainWindow : Window
         if (_moving || _incoming is not { } file) return; _moving = true;
         try
         {
-            var tell = Moving(); var mine = _store; var places = Folders; var next = await Task.Run(() => Transfer.Import(file, password, mine, places, tell));
+            var tell = Moving(); var mine = Transfer.Copy(_store); var places = Folders; var next = await Task.Run(() => Transfer.Import(file, password, mine, places, tell));
             _store.ReplaceWith(next); Send(new { type = "transfer", done = true }); await Task.Delay(1500);
             Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--again") { UseShellExecute = false })?.Dispose(); Close();
         }
@@ -1202,7 +1207,7 @@ public partial class MainWindow : Window
     }
 
     // ---------- emulators and PC versions of games: updating and removing ----------
-    List<Program_> _programs = new(); DateTime _checked; bool _sorting, _checkAgain, _lookAgain;
+    List<Program_> _programs = new(); bool _sorting, _checkAgain, _lookAgain;
     readonly System.Windows.Threading.DispatcherTimer _updates = new() { Interval = TimeSpan.FromHours(4) };
 
     object Programs() => _programs.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(p => new { p.Id, p.Name, p.Kind, p.Repo, p.App, p.Systems, p.Version, p.Latest, p.Page, p.Update, p.Ended, p.Checked, p.Percent, p.Installer, auto = p.File_ != null, exe = p.Exe, folder = p.Exe == null ? null : Path.GetDirectoryName(p.Exe) }).ToList();
@@ -1225,10 +1230,10 @@ public partial class MainWindow : Window
             foreach (var p in found.Where(p => p.Update && p.Tag != null && _store.Updates.GetValueOrDefault(p.Id)?.Told != p.Tag))
             {
                 if (!_store.Updates.TryGetValue(p.Id, out var kept)) _store.Updates[p.Id] = kept = new Kept();
-                kept.Told = p.Tag; Notify("update", $"Update for {p.Name}", $"{(p.Latest?.Length < 20 && char.IsDigit(p.Latest[0]) ? "Version " + p.Latest : "A new version")} is out", p.Kind == "port" ? p.App! : "programs");
+                kept.Told = p.Tag; Notify("update", $"Update for {p.Name}", $"{(p.Latest is { Length: > 0 and < 20 } && char.IsDigit(p.Latest[0]) ? "Version " + p.Latest : "A new version")} is out", p.Kind == "port" ? p.App! : "programs");
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) { Debug.WriteLine(ex); }
         finally { _sorting = false; }
         if (_checkAgain) { _checkAgain = _lookAgain = false; await CheckPrograms(true); } else if (_lookAgain) { _lookAgain = false; await CheckPrograms(false); }
     }
@@ -1368,7 +1373,7 @@ public partial class MainWindow : Window
         var others = _store.Systems.Select(s => s.Folder).Concat(_programs.Where(x => x != p && x.Exe != null).Select(x => x.Exe!)).Concat(_store.Custom.Select(c => c.Path)).Where(x => x != "");
         var folder = Updates.FolderToRemove(p, others); await Task.Run(() => Updates.Remove(p, folder));
         if (Directory.Exists(folder)) throw new Exception($"{p.Name} wasn't uninstalled");
-        foreach (var s in _store.Systems.Where(s => s.Exe.Equals(p.Exe, StringComparison.OrdinalIgnoreCase)).ToList()) { _store.Systems.Remove(s); _store.Orders.Remove("sys:" + s.Id); _store.Folders.Remove("sys:" + s.Id); }
+        foreach (var s in _store.Systems.Where(s => s.Exe.Equals(p.Exe, StringComparison.OrdinalIgnoreCase)).ToList()) { foreach (var w in _store.Widgets.Where(w => w.Tab == "sys:" + s.Id).ToList()) DropWidget(w); _store.Systems.Remove(s); _store.Orders.Remove("sys:" + s.Id); _store.Folders.Remove("sys:" + s.Id); }
         _store.Emulators.RemoveAll(a => a.Exe.Equals(p.Exe, StringComparison.OrdinalIgnoreCase)); _store.Updates.Remove(id); _store.Save(); await Rescan(); Toast($"{p.Name} is in the Recycle Bin");
     }
 
@@ -1385,7 +1390,7 @@ public partial class MainWindow : Window
             if (_installed != null && !_installed.SetEquals(installed)) { PcApps.Forget(); await Rescan(); }
             _installed = installed;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) { Debug.WriteLine(ex); }
         finally { _watching = false; }
     }
 

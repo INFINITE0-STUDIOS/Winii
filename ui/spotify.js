@@ -182,13 +182,14 @@ function spBack() {
 }
 let songKey = 0; const keyed = list => list.filter(Boolean).map(s => ({ ...s, k: 'w-' + ++songKey }));
 async function openList(p) {
-  const id = p.id; spGo({ view: 'list', list: p, songs: [], total: null, sort: 'custom', up: true, look: '' }, 'play');
+  const id = p.id, load = {}, mine = () => SP.load === load ? SP : SP.trail?.find(x => x.load === load); spGo({ view: 'list', list: p, load, songs: [], total: null, sort: 'custom', up: true, look: '' }, 'play');
   try {
     for (let at = 0; ;) {
-      const page = await spotify('songs', { list: id, offset: at }); if (SP.view !== 'list' || SP.list.id !== id || SP.stale) return; // moved on
-      SP.songs.push(...keyed(page.songs)); SP.total = page.total; at += page.step; const more = at < page.total; SP.whole = !more; at <= page.step ? spDraw() : spSongs(); if (!more) break;
+      // It keeps loading while a page is open on top of it, and stops once it's closed
+      const page = await spotify('songs', { list: id, offset: at }), to = mine(); if (!to) return;
+      to.songs.push(...keyed(page.songs)); to.total = page.total; at += page.step; const more = at < page.total; to.whole = !more; if (to === SP) at <= page.step ? spDraw() : spSongs(); if (!more) break;
     }
-  } catch (e) { if (SP.view === 'list' && SP.list.id === id) { SP.error = e; SP.total ??= 0; spDraw(); } }
+  } catch (e) { const to = mine(); if (to) { to.error = e; to.total ??= 0; if (to === SP) spDraw(); } }
 }
 async function openArtist(a) {
   spGo({ view: 'artist', artist: a, albums: null }, 'more'); await moreAlbums();

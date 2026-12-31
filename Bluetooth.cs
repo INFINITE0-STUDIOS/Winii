@@ -39,7 +39,7 @@ public sealed class Bluetooth(Action<string, object?> tell)
 
     static string Kind(uint raw) => ((raw >> 8) & 31) switch { 1 => "Computer", 2 => "Phone", 4 => "Audio", 5 => ((raw >> 2) & 15) is 1 or 2 ? "Controller" : ((raw >> 6) & 3) switch { 1 or 3 => "Keyboard", 2 => "Mouse", _ => "Accessory" }, 7 => "Wearable", _ => "Device" };
     static string Look(ushort c) => c switch { 1 => "Phone", 2 => "Computer", 3 or 13 => "Wearable", 15 => "Accessory", 33 or 34 or 37 => "Audio", _ => "Device" };
-    object Found() => _found.Values.Where(d => d.Name.Trim() != "").DistinctBy(d => d.Name).Select(d => new { id = d.Id, name = d.Name }).ToList();
+    object Found() { lock (_found) return _found.Values.Where(d => d.Name.Trim() != "").DistinctBy(d => d.Name).Select(d => new { id = d.Id, name = d.Name }).ToList(); }
 
     public async Task Turn(bool on)
     {
@@ -49,7 +49,7 @@ public sealed class Bluetooth(Action<string, object?> tell)
 
     public void Search()
     {
-        Stop(); _found.Clear();
+        Stop(); lock (_found) _found.Clear();
         _near = DeviceInformation.CreateWatcher("(System.Devices.Aep.ProtocolId:=\"{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\" OR System.Devices.Aep.ProtocolId:=\"{bb7bb05e-5972-42b5-94fc-76eaa7084d49}\") AND System.Devices.Aep.CanPair:=System.StructuredQueryType.Boolean#True AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#False", null, DeviceInformationKind.AssociationEndpoint);
         void Changed() => tell("found", Found()); _near.Added += (_, d) => { lock (_found) _found[d.Id] = d; Changed(); }; _near.Updated += (_, d) => { lock (_found) if (_found.TryGetValue(d.Id, out var x)) x.Update(d); }; _near.Removed += (_, d) => { lock (_found) _found.Remove(d.Id); Changed(); }; _near.Start();
     }
@@ -60,7 +60,7 @@ public sealed class Bluetooth(Action<string, object?> tell)
     /// <summary>Pairs, asking the user about codes when the device wants that. Returns what went wrong, or null.</summary>
     public async Task<string?> Pair(string id)
     {
-        if (!_found.TryGetValue(id, out var d)) return "That device isn't nearby anymore"; var how = d.Pairing.Custom;
+        DeviceInformation? d; lock (_found) _found.TryGetValue(id, out d); if (d == null) return "That device isn't nearby anymore"; var how = d.Pairing.Custom;
         async void Ask(DeviceInformationCustomPairing _, DevicePairingRequestedEventArgs e)
         {
             var wait = e.GetDeferral();
@@ -69,6 +69,7 @@ public sealed class Bluetooth(Action<string, object?> tell)
                 if (e.PairingKind == DevicePairingKinds.ConfirmOnly) { e.Accept(); return; } if (e.PairingKind == DevicePairingKinds.DisplayPin) { tell("code", new { ask = "show", pin = e.Pin }); e.Accept(); return; }
                 _answer = new(TaskCreationOptions.RunContinuationsAsynchronously); tell("code", new { ask = e.PairingKind == DevicePairingKinds.ConfirmPinMatch ? "match" : "type", pin = e.Pin }); var a = await Task.WhenAny(_answer.Task, Task.Delay(45000)) == _answer.Task ? _answer.Task.Result : null; if (a != null) { if (e.PairingKind == DevicePairingKinds.ProvidePin) e.Accept(a); else e.Accept(); }
             }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException) { Debug.WriteLine(ex); } // the device gave up first
             finally { wait.Complete(); }
         }
         how.PairingRequested += Ask;

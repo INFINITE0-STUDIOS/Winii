@@ -51,7 +51,7 @@ public static class Scanner
     public static List<Game> All(List<CustomGame> custom, List<EmuSystem> systems, List<OwnedGame> owned)
     {
         var all = new List<Game>();
-        foreach (var source in new Func<IEnumerable<Game>>[] { Steam, Epic, Gog, XboxGames.All, () => Custom(custom), () => systems.SelectMany(Roms) })
+        foreach (var source in new Func<IEnumerable<Game>>[] { Steam, Epic, Gog, XboxGames.All, () => Custom(custom) }.Concat(systems.Select(s => (Func<IEnumerable<Game>>)(() => Roms(s)))))
             try { all.AddRange(source()); } catch (Exception ex) { Debug.WriteLine(ex); } // one broken source mustn't hide the rest
         try { all.AddRange(NotInstalled(owned, all.Select(g => g.Id).ToHashSet()).ToList()); } catch (Exception ex) { Debug.WriteLine(ex); }
         // Apps last, without the ones already listed as games
@@ -68,9 +68,25 @@ public static class Scanner
         if (Environment.GetEnvironmentVariable("WINII_STEAM_ROOT") is { } test) roots.Add(test); // a pretend library for tests
 #endif
         roots.Add(steam); var vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
-        if (File.Exists(vdf)) foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\"")) roots.Add(m.Groups[1].Value.Replace(@"\\", @"\"));
+        if (File.Exists(vdf)) foreach (Match m in Regex.Matches(Manifest(vdf) ?? "", "\"path\"\\s+\"([^\"]+)\"")) roots.Add(m.Groups[1].Value.Replace(@"\\", @"\"));
         return roots;
     }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Manifests_ = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>One of the files Steam keeps about its games. Steam rewrites them again and again while it downloads, so when one is caught halfway, what it said before is used.</summary>
+    public static string? Manifest(string file)
+    {
+        try
+        {
+            using var s = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); var text = s.ReadToEnd();
+            if (text.TrimEnd('\0', ' ', '\r', '\n', '\t').EndsWith('}')) return Manifests_[file] = text;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return Manifests_.GetValueOrDefault(file);
+    }
+
+    /// <summary>The files Steam keeps about the games in one folder. None if its drive was just unplugged.</summary>
+    public static string[] Manifests(string apps) { try { return Directory.GetFiles(apps, "appmanifest_*.acf"); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Array.Empty<string>(); } }
 
     /// <summary>Games the user owns that aren't on this PC. Their target installs them.</summary>
     public static IEnumerable<Game> NotInstalled(IEnumerable<OwnedGame> steam, HashSet<string> installed)
@@ -128,9 +144,9 @@ public static class Scanner
         {
             var apps = Path.Combine(root, "steamapps");
             if (!Directory.Exists(apps)) continue;
-            foreach (var acf in Directory.EnumerateFiles(apps, "appmanifest_*.acf"))
+            foreach (var acf in Manifests(apps))
             {
-                var text = File.ReadAllText(acf);
+                if (Manifest(acf) is not { } text) continue;
                 string V(string k) => Regex.Match(text, $"\"{k}\"\\s+\"([^\"]*)\"").Groups[1].Value;
                 string id = V("appid"), name = V("name");
                 _ = int.TryParse(V("StateFlags"), out var flags);
@@ -157,7 +173,8 @@ public static class Scanner
         var art = new Dictionary<string, string>();
         var dir = Path.Combine(steam, "appcache", "librarycache", id);
         if (!Directory.Exists(dir)) return art;
-        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        string[] files; try { files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return art; }
+        foreach (var f in files)
         {
             var kind = Path.GetFileName(f).ToLowerInvariant() switch
             {
@@ -187,8 +204,8 @@ public static class Scanner
                 Id = "epic:" + V("AppName"), Name = V("DisplayName"), Source = "Epic Games", Group = "epic", Folders = V("InstallLocation") == "" ? null : new[] { Path.GetFullPath(V("InstallLocation")) },
                 Target = $"com.epicgames.launcher://apps/{app}?action=launch&silent=true"
             };
-            var exe = Path.GetFullPath(Path.Combine(V("InstallLocation"), V("LaunchExecutable"))); // also turns / into \, which the icon lookup needs
-            if (File.Exists(exe)) game.Art["icon"] = exe;
+            // Full path also turns / into \, which the icon lookup needs
+            if (V("InstallLocation") != "" && V("LaunchExecutable") != "" && Path.GetFullPath(Path.Combine(V("InstallLocation"), V("LaunchExecutable"))) is var exe && File.Exists(exe)) game.Art["icon"] = exe;
             yield return game;
         }
     }

@@ -147,7 +147,7 @@ public class DiscordLink
         (string Access, string? Refresh) token;
         try { token = await Trade(form); }
         catch (DiscordException ex) when (ex.Expired) { Refresh = null; RefreshChanged?.Invoke(null); throw; }
-        Refresh = token.Refresh; RefreshChanged?.Invoke(Refresh);
+        Refresh = token.Refresh ?? Refresh; RefreshChanged?.Invoke(Refresh);
         await Ask("AUTHENTICATE", new JsonObject { ["access_token"] = token.Access });
         Approved = true;
     }
