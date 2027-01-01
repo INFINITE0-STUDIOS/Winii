@@ -39,11 +39,14 @@ Winii isn't code signed, so Windows may show a "Windows protected your PC" messa
 - Install emulators and PC versions from their official pages, and keep them updated
 
 **Chatii**
-- Chat with friends who also use Winii: messages, drawings, pictures, videos and view-once pictures, one on one or in groups
-- Voice and video calls, with an overlay that shows who's talking while you play
+- Chat with friends who also use Winii, one on one or in groups: messages, drawings, pictures, videos, view-once pictures, GIFs, voice messages and files up to 50 MB
+- Reply, react, edit, delete, copy, pin and search messages
+- Voice and video calls with screen sharing, and an overlay that shows who's talking while you play
+- Post on your profile for your friends, with likes and comments
+- Ask friends to play a game, or send a screenshot or achievement from the in-game menu
 - Play retro games together over the internet through RetroArch, when you both have the same game
-- Profile pictures and banners you can crop, and a status that shows what you're playing. Turn on Invisible to hide both
-- Blocking and reporting
+- Profile and group pictures you can crop, and a status that shows what you're playing. Turn on Invisible to hide it
+- Blocking and reporting, and you can delete your account at any time
 - Discord and Steam Chat are behind the same taskbar icon
 
 **Everything else**
@@ -77,8 +80,8 @@ Winii is a Windows program written in C# (.NET 8, WPF). What you see is a web pa
 | `Spotify.cs`, `DiscordLink.cs`, `DiscordFriends.cs` | Connected services |
 | `SelfUpdate.cs` | New versions of Winii, from this repo's releases |
 | `Transfer.cs` | Moving to another PC |
-| `Chatii.cs`, `MainWindow.Chatii.cs`, `ui/chatii.js`, `ui/calls.js` | Chatii: chat, calls and playing together |
-| `chatii/` | Chatii's server side: the database setup and the function for joining |
+| `Chatii.cs`, `MainWindow.Chatii.cs`, `ui/chatii.js`, `ui/posts.js`, `ui/calls.js` | Chatii: chat, posts, calls and playing together |
+| `chatii/` | Chatii's server side: the database setup (`setup.sql`), the function for joining, and `update-1.1.1.sql` for a server that was set up with 1.1.0 |
 | `ui/` | The whole interface |
 
 ### Updates
@@ -89,7 +92,7 @@ Winii checks this repo's latest release when it opens and every six hours after 
 
 You don't need an account to use Winii. It goes online for things like art, stores, weather, updates and the services you connect. Keys and sign-ins are encrypted by Windows for your user account. Uninstalling leaves your `data` and `music` folders in place, so delete those yourself if you don't want them.
 
-Chatii is optional and the only part with an account: a username and password, no email. Its server, hosted by [Supabase](https://supabase.com), keeps your profile, friends, groups, messages and drawings. They aren't end-to-end encrypted. Pictures and videos are deleted from it once everyone in the chat has received them, and reports include the last messages that person sent you. Calls and games go straight between players' PCs, so the people you call or play with could see your IP address. While you're signed in, friends can see when you're online and which game you opened in Winii, unless you choose Invisible. Games you've hidden are never shown.
+Chatii is optional and the only part with an account: a username and password, no email. Its server, hosted by [Supabase](https://supabase.com), keeps your profile, friends, groups, messages, drawings, and posts with their pictures, likes and comments. They aren't end-to-end encrypted. Only friends can see your posts. Pictures, videos, voice messages and files sent in a chat are deleted from it once everyone in the chat has received them, and reports include the last messages that person sent you and their newest posts and comments. Calls and games go straight between players' PCs, so the people you call or play with could see your IP address. While you're signed in, friends can see when you're online and which game you opened in Winii, unless you choose Invisible. Games you've hidden are never shown. Friends can also see when you've read their messages and when you're typing. You can turn off either one in your Chatii profile. Deleting your account removes your profile, friends, posts, likes and comments, while messages you sent stay in those chats as "Deleted user".
 
 ## Building it yourself
 

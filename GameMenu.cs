@@ -41,7 +41,7 @@ public sealed class GameMenu : Window
         var inside = new StackPanel { Children = { _title, _note, _list } };
         var card = new Border { Width = 430, Padding = new Thickness(28, 24, 28, 24), CornerRadius = new CornerRadius(30), Background = Paint(Colors.Panel), BorderBrush = Paint("#ffffff", .6), BorderThickness = new Thickness(1.5), Child = inside, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Effect = new DropShadowEffect { BlurRadius = 40, ShadowDepth = 8, Opacity = .5 } };
         Content = new Viewbox { Child = new Grid { Width = 1280, Height = 720, Children = { card } } }; // the same size on every display, like the rest of Winii
-        PreviewKeyDown += Keys; _pads.Tick += (_, _) => Read(); Closed += (_, _) => _pads.Stop();
+        PreviewKeyDown += Keys; PreviewKeyUp += (_, e) => _held.Remove(e.Key == Key.System ? e.SystemKey : e.Key); foreach (var k in Acts) if ((GetAsyncKeyState(KeyInterop.VirtualKeyFromKey(k)) & 0x8000) != 0) _held.Add(k); _pads.Tick += (_, _) => Read(); Closed += (_, _) => _pads.Stop();
         if (stuck) Ask($"{name} is still open", "It didn't close by itself. Closing it anyway loses anything you haven't saved.", "Keep waiting", "Close it anyway", "force"); else if (ask) Chat(name, info, () => Leave("resume")); else Main();
     }
 
@@ -89,11 +89,14 @@ public sealed class GameMenu : Window
         for (var i = 0; i < _items.Count; i++) { _items[i].Box.BorderBrush = i == _at ? new LinearGradientBrush(Of(Colors.G1), Of(Colors.G2), 20) : Brushes.Transparent; _items[i].Box.Background = Paint("#ffffff", i == _at ? .2 : .1); }
     }
 
+    // Windows' own "still held" can't be used: the key that closed one menu is let go over the game, so the next menu would take a new press for the old one
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    readonly HashSet<Key> _held = new(); static readonly Key[] Acts = { Key.Enter, Key.Space, Key.Escape };
     void Keys(object s, KeyEventArgs e)
     {
-        e.Handled = true; var k = e.Key == Key.System ? e.SystemKey : e.Key;
+        e.Handled = true; var k = e.Key == Key.System ? e.SystemKey : e.Key; var fresh = _held.Add(k);
         if (k is Key.Up or Key.W) Pick(_at - 1); else if (k is Key.Down or Key.S) Pick(_at + 1); else if (k is Key.Left or Key.A) _items[_at].Side?.Invoke(-1); else if (k is Key.Right or Key.D) _items[_at].Side?.Invoke(1);
-        else if (k is Key.Enter or Key.Space && !e.IsRepeat) _items[_at].Do(); else if (k == Key.Escape && !e.IsRepeat) Leave("resume"); else e.Handled = false;
+        else if (k is Key.Enter or Key.Space) { if (fresh) _items[_at].Do(); } else if (k == Key.Escape) { if (fresh) Leave("resume"); } else e.Handled = false;
     }
     void Read()
     {

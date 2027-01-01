@@ -37,10 +37,20 @@ public partial class MainWindow : Window
     bool _filling, _scanning, _checking;
     bool _full;
 
+    /// <summary>A test copy that stays off the screen and never takes the front.</summary>
+    public static readonly bool Aside =
+#if DEBUG
+        Environment.GetEnvironmentVariable("WINII_ASIDE") != null;
+#else
+        false;
+#endif
     public MainWindow()
     {
         RetroShop.Own = _store.ShopEmulators;
         InitializeComponent();
+#if DEBUG
+        if (Aside) { WindowStartupLocation = WindowStartupLocation.Manual; Left = -20000; Top = 0; ShowActivated = false; ShowInTaskbar = false; }
+#endif
         _site.Key = ArtSite.Unlock(_store.ArtKey);
         (_retro.User, _retro.Key) = (_store.RetroUser, ArtSite.Unlock(_store.RetroKey));
         _timer = new PlayTimer((id, seconds) => { _store.Meta(id).Seconds += seconds; SaveAndSend(); });
@@ -62,7 +72,7 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) =>
         {
             var me = new System.Windows.Interop.WindowInteropHelper(this).Handle; System.Windows.Interop.HwndSource.FromHwnd(me)!.AddHook((IntPtr h, int what, IntPtr a, IntPtr b, ref bool done) => { if (what == 0x312 && a == 77) { done = true; _ = Screenshot(); } if (what == 0x312 && a == 78) { done = true; OpenGameMenu(); } return IntPtr.Zero; });
-            _keyTaken = !Gallery.RegisterHotKey(me, 77, 0x4001, 0xC0); // Alt + `, everywhere in Windows, once per press
+            if (Aside) CtOverlay.Still(me); else _keyTaken = !Gallery.RegisterHotKey(me, 77, 0x4001, 0xC0); // Alt + `, everywhere in Windows, once per press
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(async () => { await Task.Delay(700); await PlaceWindows(); if (_env != null) SendDisplays(); });
         Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); PartyEnd(); _ctOver?.Close(); _ct.Dispose(); };
@@ -751,15 +761,15 @@ public partial class MainWindow : Window
     }) });
 
     bool _keyTaken, _snapping;
-    async Task Screenshot()
+    async Task<string?> Screenshot()
     {
-        if (_snapping) return; _snapping = true;
+        if (_snapping) return null; _snapping = true;
         try
         {
             var (window, exe) = Gallery.Front(); var name = window == new System.Windows.Interop.WindowInteropHelper(this).Handle ? "Winii" : NameFor(exe) ?? (exe == null ? "Screenshot" : OpenWindows.NameOf(exe));
-            var file = await Task.Run(() => Gallery.Take(window, name)); Send(new { type = "snapped", ok = file != null }); if (file != null) SendPhotos();
+            var file = await Task.Run(() => Gallery.Take(window, name)); Send(new { type = "snapped", ok = file != null }); if (file != null) SendPhotos(); return file;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OutOfMemoryException or System.Runtime.InteropServices.COMException) { Toast("The screenshot couldn't be saved: " + ex.Message, true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OutOfMemoryException or System.Runtime.InteropServices.COMException) { Toast("The screenshot couldn't be saved: " + ex.Message, true); return null; }
         finally { _snapping = false; }
     }
 

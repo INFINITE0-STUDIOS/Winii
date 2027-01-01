@@ -755,7 +755,7 @@ function openDiscordSetup() {
 function openAchievements(id) {
   push(() => {
     const g = byId(id), list = ACH[id]?.list || [], got = list.filter(a => a.earned).sort((a, b) => b.when - a.when), left = list.filter(a => !a.earned && !a.secret), secret = list.length - got.length - left.length;
-    const row = (a, i) => h('div', { className: 'item ach' + (a.earned ? '' : ' locked'), data: { f: '', k: 'ach-' + i } }, a.icon ? h('img', { src: a.icon, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', draggable: false }) : h('i'),
+    const row = (a, i) => h('div', { className: 'item ach' + (a.earned ? '' : ' locked'), data: { f: '', k: 'ach-' + i }, onclick: () => { if (a.earned && CT.home) ctShareAch(a.name, g?.name); } }, a.icon ? h('img', { src: a.icon, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', draggable: false }) : h('i'),
       h('div', {}, h('b', {}, a.name), a.text ? h('p', {}, a.text) : null, a.when ? h('small', {}, 'Earned ' + new Date(a.when).toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' })) : null));
     return h('section', { className: 'panel' }, h('div', { className: 'scroll' }, h('h2', {}, `Achievements in ${g?.name}`), progress(id),
       h('div', { className: 'achs' }, [...got, ...left].map(row)),

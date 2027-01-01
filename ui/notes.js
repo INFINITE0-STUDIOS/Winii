@@ -27,7 +27,7 @@ function openNote(n) {
   if (n.kind === 'battery') return openGamepads();
   if (n.kind === 'update' && n.target === 'winii') { openSettings(); if (S.me.latest) { layers.at(-1).focus = 'wupdate'; drawLayer(); } return; }
   if (n.kind === 'update' && n.target === 'programs') return openManage();
-  if (n.kind === 'chatii') { if (n.target === 'friends' || !ctRoom(n.target)) return openChatii(); return ctOpenRoom(n.target); }
+  if (n.kind === 'chatii') { if (n.target.startsWith('post:') && CT.home) return ctPostPage(ctMe().id, n.target.slice(5)); if (n.target === 'friends' || !ctRoom(n.target)) return openChatii(); return ctOpenRoom(n.target); }
   if (n.kind === 'message' || n.kind === 'missed') { const name = n.kind === 'message' ? n.title : n.text; return openChat((FR.list || []).find(f => f.id === n.target) || { id: n.target, name, picture: '' }); }
   if (!byId(n.target)) return toast('That app isn\'t in Winii anymore');
   openGame(n.target); if (n.kind === 'achievement') openAchievements(n.target);

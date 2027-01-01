@@ -8,7 +8,7 @@ function ctPeer(kind, room, who, on) {
   const pc = new RTCPeerConnection(CT_ICE), P = { pc, who, room, kind, stream: new MediaStream(), wait: [], line: Promise.resolve(), making: false, dead: false }, polite = ctMe().id < who; let ice = [], timer = 0, slow = 0;
   pc.onnegotiationneeded = async () => { try { P.making = true; await pc.setLocalDescription(); if (!P.dead) ctSignal(who, room, { k: 'sdp', kind, d: pc.localDescription.toJSON() }); } catch (e) { console.warn(e); } finally { P.making = false; } };
   pc.onicecandidate = e => { if (!e.candidate) return; ice.push(e.candidate.toJSON()); clearTimeout(timer); timer = setTimeout(() => { if (!P.dead) ctSignal(who, room, { k: 'ice', kind, l: ice }); ice = []; }, 120); };
-  pc.ontrack = e => { P.stream.addTrack(e.track); e.track.onended = () => P.stream.removeTrack(e.track); on.change?.(P); };
+  pc.ontrack = e => { const s = e.streams[0], shared = s && CC?.looks[who]?.screen === s.id; if (shared) { P.screen = s; s.onremovetrack = () => { if (!s.getVideoTracks().length && P.screen === s) P.screen = null; on.change?.(P); }; } else { P.stream.addTrack(e.track); e.track.onended = () => P.stream.removeTrack(e.track); } on.change?.(P); };
   pc.onconnectionstatechange = () => { P.state = pc.connectionState; clearTimeout(slow); if (P.state === 'connected') on.up?.(P); else if (P.state === 'failed') { if (P.again) on.lost?.(P); else { P.again = true; pc.restartIce(); } } else if (P.state !== 'closed') slow = setTimeout(() => P.state !== 'connected' && !P.dead && on.lost?.(P), 25000); on.change?.(P); };
   slow = setTimeout(() => P.state !== 'connected' && !P.dead && on.lost?.(P), 30000);
   P.take = m => P.line = P.line.then(async () => {
@@ -16,7 +16,7 @@ function ctPeer(kind, room, who, on) {
     if (m.k === 'sdp') { const clash = m.d.type === 'offer' && (P.making || pc.signalingState !== 'stable'); P.ignore = !polite && clash; if (P.ignore) return; await pc.setRemoteDescription(m.d); for (const c of P.wait.splice(0)) await pc.addIceCandidate(c).catch(() => { }); if (m.d.type === 'offer') { await pc.setLocalDescription(); ctSignal(who, room, { k: 'sdp', kind, d: pc.localDescription.toJSON() }); } }
     else for (const c of m.l) { if (pc.remoteDescription) await pc.addIceCandidate(c).catch(e => { if (!P.ignore) console.warn(e); }); else P.wait.push(c); }
   }).catch(e => console.warn(e));
-  P.end = () => { P.dead = true; clearTimeout(timer); clearTimeout(slow); pc.close(); P.audio?.remove(); }; return P;
+  P.end = () => { P.dead = true; clearTimeout(timer); clearTimeout(slow); pc.close(); P.audio?.remove(); P.sound?.remove(); }; return P;
 }
 
 // ---------- calls ----------
@@ -39,15 +39,25 @@ async function ctCamera(on) {
 }
 function ctSendVideo(p, t) { p.video = p.pc.addTrack(t, CC.local); p.vt = p.pc.getTransceivers().find(x => x.sender === p.video); }
 function ctMute(on) { if (!CC) return; if (CC.noMic) return toast('Winii can\'t use a microphone on this PC', true); CC.muted = on; CC.local.getAudioTracks().forEach(t => t.enabled = !on); ctLook(); ctPaintCall(); ctMenu(); ctOver(); }
-const ctLook = to => { if (CC) for (const id of to ? [to] : CC.peers.keys()) ctSignal(id, CC.room, { k: 'look', muted: CC.muted || !!CC.noMic, cam: CC.cam }); };
+const ctLook = to => { if (CC) for (const id of to ? [to] : CC.peers.keys()) ctSignal(id, CC.room, { k: 'look', muted: CC.muted || !!CC.noMic, cam: CC.cam, screen: CC.screen?.id || null }); };
 function ctLink(who) {
-  const c = CC; c.peers.get(who)?.end(); clearTimeout(c.timer); const p = ctPeer('call', c.room, who, { change: () => { if (CC === c) { ctPaintCall(); ctOver(); } }, up: () => ctLook(who), lost: () => { if (CC === c && c.peers.get(who) === p) { toast(`The call can't reach ${ctPerson(who).name}. One of your networks may be blocking it`, true); ctGone(who); } } });
+  const c = CC; c.peers.get(who)?.end(); clearTimeout(c.timer); const p = ctPeer('call', c.room, who, { change: () => { if (CC === c) { ctPaintCall(); ctOver(); } }, up: () => { ctLook(who); ctRates(); }, lost: () => { if (CC === c && c.peers.get(who) === p) { toast(`The call can't reach ${ctPerson(who).name}. One of your networks may be blocking it`, true); ctGone(who); } } });
   c.peers.set(who, p); p.audio = document.body.appendChild(h('audio', { autoplay: true, hidden: true })); p.audio.srcObject = p.stream; return p;
 }
-function ctGive(p) { const a = CC.local.getAudioTracks()[0], v = CC.local.getVideoTracks()[0]; if (a) p.pc.addTrack(a, CC.local); else p.pc.addTransceiver('audio', { direction: 'recvonly' }); if (v) ctSendVideo(p, v); }
-function ctGone(who) { if (!CC) return; CC.peers.get(who)?.end(); CC.peers.delete(who); CC.tiles.delete(who); delete CC.looks[who]; if (!CC.peers.size && !CC.leaving && ctRoom(CC.room)?.kind === 'dm') return ctHangUp(); ctPaintCall(); ctMenu(); ctOver(); }
+// ---------- sharing a screen ----------
+// Winii's own sound is left out, or everyone in the call would hear themselves. Where that isn't possible, no sound is shared
+async function ctShare() {
+  const c = CC; if (!c) return; if (c.screen) return ctUnshare(); let s; const quiet = navigator.mediaDevices.getSupportedConstraints().restrictOwnAudio;
+  try { s = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 30, max: 30 } }, audio: quiet ? { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false, systemAudio: quiet ? 'include' : 'exclude' }); } catch (e) { if (e.name !== 'NotAllowedError') toast('Winii can\'t share the screen on this PC', true); return; }
+  if (CC !== c || c.screen) return s.getTracks().forEach(t => t.stop()); c.screen = s; const v = s.getVideoTracks()[0]; v.contentHint = 'motion'; v.onended = () => { if (c.screen === s) ctUnshare(); }; ctLook(); for (const p of c.peers.values()) ctGiveScreen(p); ctRates(); ctPaintCall(); ctMenu(); ctOver();
+}
+function ctUnshare() { const c = CC, s = c?.screen; if (!s) return; c.screen = null; s.getTracks().forEach(t => t.stop()); for (const p of c.peers.values()) { for (const x of p.shown || []) { try { p.pc.removeTrack(x); } catch { } } p.shown = null; } c.tiles.delete('mine'); ctLook(); ctPaintCall(); ctMenu(); ctOver(); }
+function ctGiveScreen(p) { if (CC.screen && !p.shown) p.shown = CC.screen.getTracks().map(t => p.pc.addTrack(t, CC.screen)); }
+function ctRates() { const each = Math.max(8e5, 5e6 / Math.max(1, CC?.peers.size || 1)); for (const p of CC?.peers.values() || []) for (const x of p.shown || []) if (x.track?.kind === 'video') { const q = x.getParameters(); if (q.encodings?.length) { q.encodings[0].maxBitrate = each; x.setParameters(q).catch(() => { }); } } }
+function ctGive(p) { ctLook(p.who); ctGiveScreen(p); const a = CC.local.getAudioTracks()[0], v = CC.local.getVideoTracks()[0]; if (a) p.pc.addTrack(a, CC.local); else p.pc.addTransceiver('audio', { direction: 'recvonly' }); if (v) ctSendVideo(p, v); }
+function ctGone(who) { if (!CC) return; CC.peers.get(who)?.end(); CC.peers.delete(who); CC.tiles.delete(who); CC.tiles.delete('s' + who); delete CC.looks[who]; if (!CC.peers.size && !CC.leaving && ctRoom(CC.room)?.kind === 'dm') return ctHangUp(); ctPaintCall(); ctMenu(); ctOver(); }
 function ctHangUp() {
-  if (!CC) return; const c = CC; c.leaving = true; clearTimeout(c.timer); ctAll(c.room, { k: 'bye' }); for (const p of c.peers.values()) p.end(); c.local.getTracks().forEach(t => t.stop()); CC = null; Sound.play('back');
+  if (!CC) return; const c = CC; c.leaving = true; clearTimeout(c.timer); ctAll(c.room, { k: 'bye' }); for (const p of c.peers.values()) p.end(); c.local.getTracks().forEach(t => t.stop()); c.screen?.getTracks().forEach(t => t.stop()); CC = null; Sound.play('back');
   const i = layers.findIndex(l => l.ctCall); if (i >= 0) { layers.splice(i, 1); drawLayer(); } ctRoomBar(); ctMenu(); ctOver(); ctRedraw();
 }
 function ctRoomBar() { if (ctTop('ctRoom')) { const f = layers.at(-1).focus, t = document.activeElement === CT.pad?.input; drawLayer(); ctDrawLog(); if (t) CT.pad.input.focus(); else layers.at(-1).focus = f; } }
@@ -58,12 +68,18 @@ function ctTile(id) {
   if (look.cam) { if (!v) c.tiles.set(id, v = h('video', { autoplay: true, muted: true, playsInline: true, className: me ? 'mirror' : '' })); const s = me ? c.local : peer?.stream; if (v.srcObject !== s) v.srcObject = s; setTimeout(() => v.play().catch(() => { })); }
   return h('div', { className: 'ct-tile', style: `--hue:${ctHue(id)}` }, look.cam ? v : ctFace({ ...p, friend: '' }, 'big'), h('span', { className: 'ct-tab' }, me ? 'You' : p.name, look.muted ? h('small', {}, ' · Muted') : null, !me && peer?.state !== 'connected' ? h('small', {}, ' · Connecting…') : null));
 }
-function ctCallView() {
-  if (!CC) return isGone(); const ids = [ctMe().id, ...CC.peers.keys()], alone = ids.length === 1;
-  return h('section', { className: 'shop ct ct-call' }, ctHead(ctTitle(ctRoom(CC.room))), alone ? h('p', { className: 'note' }, CC.timer ? 'Calling…' : 'Waiting for others…') : null, h('div', { className: 'ct-tiles', style: `--n:${ids.length < 2 ? 1 : ids.length < 5 ? 2 : 3}` }, ids.map(ctTile)),
-    h('div', { className: 'row ct-mid' }, item('k-mute', 'Microphone', () => ctMute(!CC.muted), CC.muted ? '' : 'on', CC.noMic ? 'None' : CC.muted ? 'Muted' : 'On'), item('k-cam', 'Camera', () => ctCamera(!CC.cam), CC.cam ? 'on' : '', CC.cam ? 'On' : 'Off'), item('k-play', 'Play together', () => ctPlay(CC.room)), item('k-hang', 'Hang up', () => ctHangUp(), 'go')));
+function ctScreens() {
+  const c = CC, l = c.screen ? [['mine', c.screen, 'Your screen']] : []; for (const [who, p] of c.peers) if (c.looks[who]?.screen && p.screen) l.push(['s' + who, p.screen, `${ctPerson(who).name}'s screen`]);
+  return l.map(([k, s, name]) => { let v = c.tiles.get(k); if (!v) c.tiles.set(k, v = h('video', { autoplay: true, muted: true, playsInline: true })); if (v.srcObject !== s) v.srcObject = s; setTimeout(() => v.play().catch(() => { })); return h('div', { className: 'ct-tile ct-screen', style: `--hue:${ctHue(k === 'mine' ? ctMe().id : k.slice(1))}` }, v, h('span', { className: 'ct-tab' }, name)); });
 }
-const ctPaintCall = () => { if (ctTop('ctCall')) drawLayer(); };
+function ctCallView() {
+  if (!CC) return isGone(); const ids = [ctMe().id, ...CC.peers.keys()], alone = ids.length === 1, screens = ctScreens();
+  return h('section', { className: 'shop ct ct-call' }, ctHead(ctTitle(ctRoom(CC.room))), alone ? h('p', { className: 'note' }, CC.timer ? 'Calling…' : 'Waiting for others…') : null, screens.length ? h('div', { className: 'ct-screens' }, screens) : null, h('div', { className: 'ct-tiles' + (screens.length ? ' low' : ''), style: `--n:${ids.length < 2 ? 1 : ids.length < 5 ? 2 : 3}` }, ids.map(ctTile)),
+    h('div', { className: 'row ct-mid' }, item('k-mute', 'Microphone', () => ctMute(!CC.muted), CC.muted ? '' : 'on', CC.noMic ? 'None' : CC.muted ? 'Muted' : 'On'), item('k-cam', 'Camera', () => ctCamera(!CC.cam), CC.cam ? 'on' : '', CC.cam ? 'On' : 'Off'), item('k-screen', 'Screen', () => ctShare(), CC.screen ? 'on' : '', CC.screen ? 'Sharing' : 'Off'), item('k-play', 'Play together', () => ctPlay(CC.room)), item('k-hang', 'Hang up', () => ctHangUp(), 'go')));
+}
+// A shared screen can bring the game's sound, in its own element so both play
+function ctSounds() { for (const p of CC?.peers.values() || []) { const s = p.screen?.getAudioTracks().length ? p.screen : null; if (s && !p.sound) { p.sound = document.body.appendChild(h('audio', { autoplay: true, hidden: true })); } if (p.sound && p.sound.srcObject !== s) p.sound.srcObject = s; } }
+const ctPaintCall = () => { ctSounds(); if (ctTop('ctCall')) drawLayer(); };
 
 function ctRing(room, who, video) {
   if (CTRING?.room === room) return; if (CTRING || CC || dnd()) return ct('missed', { room, name: ctPerson(who).name }); saverStop?.(true); const r = ctRoom(room), name = r?.kind === 'group' ? `${ctPerson(who).name} is calling ${r.name}` : `${ctPerson(who).name} is ${video ? 'video ' : ''}calling`;
@@ -80,7 +96,7 @@ function ctHeard(from, room, d) {
   if (d.k === 'join' && CC?.room === room) ctGive(ctLink(from)); // whoever is already in the call reaches out to the new person
   if (d.k === 'who' && CC?.room === room) ctSignal(from, room, { k: 'here' });
   if (d.k === 'bye') { if (CC?.room === room && CC.peers.has(from)) ctGone(from); if (CTRING?.room === room && !calls.size) { ct('missed', { room, name: ctPerson(from).name }); ctStopRing(); } }
-  if (d.k === 'look' && CC?.room === room) { CC.looks[from] = { cam: d.cam, muted: d.muted }; ctPaintCall(); ctOver(); }
+  if (d.k === 'look' && CC?.room === room) { CC.looks[from] = { cam: d.cam, muted: d.muted, screen: d.screen }; const p = CC.peers.get(from); if (p?.screen && p.screen.id !== d.screen) { p.screen = null; CC.tiles.delete('s' + from); } ctPaintCall(); ctOver(); }
   if (d.k === 'sdp' || d.k === 'ice') {
     if (d.kind === 'play') return ctPlayPeer(from, room, d); if (CC?.room !== room) return; let p = CC.peers.get(from); if (!p) { if (d.k !== 'sdp' || d.d.type !== 'offer') return; p = ctLink(from); ctGive(p); } p.take(d);
   }
@@ -88,13 +104,16 @@ function ctHeard(from, room, d) {
 }
 
 // ---------- the menu over a running game, and the overlay ----------
-let ctMenuWas = '';
+let ctMenuWas = ''; const ctSendable = () => ctRooms().filter(r => r.kind === 'group' || ctOthers(r)[0]?.friend === 'yes').sort((a, b) => (b.last?.sent || '').localeCompare(a.last?.sent || '')).slice(0, 7), ctWho = (game, title, note, id, l = ctSendable()) => ct('menu-ask', { game, title, note, items: l.map(r => ({ name: ctTitle(r), id: id + ':' + r.id })) });
 function ctMenu() {
   if (!CT.signedIn) return; const near = ctRooms().filter(r => ctOthers(r).some(p => p.online)).sort((a, b) => (b.last?.sent || '').localeCompare(a.last?.sent || '')).slice(0, 5);
-  const items = CTRING ? [['Answer ' + ctPerson(CTRING.who).name, 'answer'], ['Not now', 'nah']] : CC ? [[CC.muted ? 'Unmute' : 'Mute', 'mute'], [CC.cam ? 'Turn camera off' : 'Turn camera on', 'cam'], ['Hang up', 'hang']] : near.map(r => ['Call ' + ctTitle(r), 'call:' + r.id]), s = JSON.stringify(items); if (s === ctMenuWas) return; ctMenuWas = s; ct('menu', { items: items.map(([name, id]) => ({ name, id })) });
+  const items = CTRING ? [['Answer ' + ctPerson(CTRING.who).name, 'answer'], ['Not now', 'nah']] : CC ? [[CC.muted ? 'Unmute' : 'Mute', 'mute'], [CC.cam ? 'Turn camera off' : 'Turn camera on', 'cam'], ['Hang up', 'hang']] : near.length ? [['Call a friend', 'calls']] : []; if (!CTRING && ctSendable().length) items.push(['Ask friends to play', 'ask'], ['Send a screenshot', 'shot'], ['Send an achievement', 'ach']); const s = JSON.stringify(items); if (s === ctMenuWas) return; ctMenuWas = s; ct('menu', { items: items.map(([name, id]) => ({ name, id })) });
 }
 function ctPicked(id, game) {
   if (id === 'answer') ctAnswer(); if (id === 'nah') ctStopRing(); if (id === 'mute') ctMute(!CC?.muted); if (id === 'cam') ctCamera(!CC?.cam); if (id === 'hang') ctHangUp(); if (id.startsWith('call:')) ctCall(id.slice(5), false);
+  const near = () => ctRooms().filter(r => ctOthers(r).some(p => p.online)).slice(0, 7), at = id.indexOf(':'), to = id.slice(at + 1), name = byId(game)?.name; if (id === 'calls') ctWho(game, 'Call', 'Your game keeps running.', 'call', near());
+  if (id === 'ask') ctWho(game, 'Ask to play', name || '', 'asked'); if (id.startsWith('asked:') && name) ctInvite(to, name); if (id === 'shot') ctWho(game, 'Send a screenshot to', 'Winii takes it when this menu closes.', 'shot'); if (id.startsWith('shot:')) ct('shot', { room: to });
+  if (id === 'ach') ct('ach-list', { game }); if (id.startsWith('ach:')) { CT.ach = CT.achs[+to]; if (CT.ach) ctWho(game, 'Send to', CT.ach, 'achto'); } if (id.startsWith('achto:')) ctTell(to, ctAchText(CT.ach, name));
   if (id === 'play') { if (CC) return ctOpenUp(game, CC.room); const near = ctRooms().filter(r => ctOthers(r).some(p => p.online)).slice(0, 6); if (!near.length) return ct('say-over', { text: 'None of your friends are online' }); ct('menu-ask', { game, title: 'Play with', note: CP?.game === game ? 'They\'ll get an invitation.' : 'The game starts over so friends can join. Save first if you need to.', items: near.map(r => ({ name: ctTitle(r), id: 'open:' + r.id })) }); }
   if (id.startsWith('open:')) ctOpenUp(game, id.slice(5));
 }
@@ -153,6 +172,7 @@ function ctPlayHeard(from, room, d) {
 function ctCallHear(m) {
   if (m.type === 'ctSignal' && m.data?.k) ctHeard(m.from, m.room, m.data);
   if (m.type === 'ctPick') ctPicked(m.id, m.game);
+  if (m.type === 'ctAch') { CT.achs = m.list; if (!m.list.length) ct('say-over', { text: `You haven't earned any achievements in ${m.name} yet` }); else ct('menu-ask', { game: m.game, title: 'Send an achievement', note: 'The ones you earned last.', items: m.list.map((name, i) => ({ name, id: 'ach:' + i })) }); }
   if (m.type === 'active') setTimeout(ctOver);
   if (m.type === 'gameBegan') ctGameOn = true; if (m.type === 'gameEnded') { ctGameOn = false; if (CP?.game === m.id && CP.up) ctPlayEnd(); }
   if (m.type === 'ctPipe' && CP) { const p = CP.role === 'host' ? CP.peers.get(m.peer) : CP.peers.get(CP.host); if (p?.ch?.readyState !== 'open') return; if (m.what !== 'data') p.ch.send(m.what); else p.ch.send(Uint8Array.from(atob(m.data), c => c.charCodeAt(0))); }
