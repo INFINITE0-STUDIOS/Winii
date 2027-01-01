@@ -31,6 +31,8 @@ Winii isn't code signed, so Windows may show a "Windows protected your PC" messa
 - Works with a controller, mouse, keyboard or touch
 - Shows which controllers are connected, with their batteries
 - A menu over your running game, and screenshots with <kbd>Alt</kbd> + <kbd>`</kbd>
+- Hold <kbd>Alt</kbd> + <kbd>`</kbd> in a game to save its last 30 seconds as a video
+- A gallery for pictures and videos, with cropping, cutting, and captions made on your PC
 - Backs up emulator saves after you play
 
 **Shop and emulators**
@@ -92,6 +94,8 @@ Winii checks this repo's latest release when it opens and every six hours after 
 
 You don't need an account to use Winii. It goes online for things like art, stores, weather, updates and the services you connect. Keys and sign-ins are encrypted by Windows for your user account. Uninstalling leaves your `data` and `music` folders in place, so delete those yourself if you don't want them.
 
+Clips are only kept in memory while you play a game you opened from Winii: the newest 30 seconds, and nothing is saved until you hold the shortcut. You can turn that off in settings, and your microphone is left out unless you turn it on. Captions are made on your PC with [Whisper](https://github.com/ggml-org/whisper.cpp), after a one-time 190 MB download from Hugging Face.
+
 Chatii is optional and the only part with an account: a username and password, no email. Its server, hosted by [Supabase](https://supabase.com), keeps your profile, friends, groups, messages, drawings, and posts with their pictures, likes and comments. They aren't end-to-end encrypted. Only friends can see your posts. Pictures, videos, voice messages and files sent in a chat are deleted from it once everyone in the chat has received them, and reports include the last messages that person sent you and their newest posts and comments. Calls and games go straight between players' PCs, so the people you call or play with could see your IP address. While you're signed in, friends can see when you're online and which game you opened in Winii, unless you choose Invisible. Games you've hidden are never shown. Friends can also see when you've read their messages and when you're typing. You can turn off either one in your Chatii profile. Deleting your account removes your profile, friends, posts, likes and comments, while messages you sent stay in those chats as "Deleted user".
 
 ## Building it yourself
@@ -118,6 +122,6 @@ Discord friends and calls need Discord's Social SDK, which has its own license a
 
 ## License
 
-Winii is under the [GNU GPL v3](LICENSE). As an extra permission under section 7 of that license, you may combine Winii with Discord's Social SDK and Microsoft's WebView2 and share the result. Those parts keep their own licenses.
+Winii is under the [GNU GPL v3](LICENSE). As an extra permission under section 7 of that license, you may combine Winii with Discord's Social SDK and Microsoft's WebView2 and share the result. Those parts keep their own licenses. Captions use whisper.cpp and Whisper.net, both under the [MIT license](THIRD-PARTY.txt).
 
 Winii is a fan project. It isn't made by, or connected to, Nintendo, Valve, Epic Games, GOG, Microsoft, Spotify, Discord or any other company it works with.

@@ -32,6 +32,9 @@ public static class AudioDevices
         try { var e = (IEnumerator)new Enumerator(); var id = typeof(IVolume).GUID; return e.GetDefaultAudioEndpoint(0, 1, out var d) == 0 && d != null && d.Activate(ref id, 23, IntPtr.Zero, out var p) == 0 ? (IVolume)Take(p) : null; }
         catch (Exception ex) when (ex is COMException or InvalidCastException) { return null; }
     }
+    /// <summary>The speakers or microphone in use, ready to listen to, and which one it is.</summary>
+    public static (IntPtr Client, string Id)? Open(int flow) { var e = (IEnumerator)new Enumerator(); var kind = new Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"); if (e.GetDefaultAudioEndpoint(flow, 0, out var d) != 0 || d == null) return null; d.GetId(out var id); return d.Activate(ref kind, 23, IntPtr.Zero, out var p) == 0 ? (p, id) : null; }
+    public static string? InUse(int flow) { var e = (IEnumerator)new Enumerator(); if (e.GetDefaultAudioEndpoint(flow, 0, out var d) != 0 || d == null) return null; d.GetId(out var id); return id; }
     static object Take(IntPtr p) { try { return Marshal.GetObjectForIUnknown(p); } finally { Marshal.Release(p); } }
     /// <summary>The PC's volume from 0 to 1, or null when there's nothing to play sound on.</summary>
     public static double? Volume() => Speaker() is { } v && v.GetMasterVolumeLevelScalar(out var level) == 0 ? v.GetMute(out var off) == 0 && off ? 0 : level : null;

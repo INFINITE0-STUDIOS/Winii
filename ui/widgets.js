@@ -71,7 +71,7 @@ function widgetMenu(id) { const w = widgetOf(id); if (!w) return; sheet(widgetNa
 // Pictures come from this PC or from Winii's own gallery. Either way the widget gets its own copy
 let gotShots = null, picking = null; // what to do with the chosen files, and what's ticked in the gallery
 function chooseShots(many, then) {
-  sheet(many ? 'Choose pictures from' : 'Choose a picture from', () => [item('cs-pc', 'This PC', does(() => { gotShots = then; send('widget', { op: 'pick', many }); })), item('cs-gal', 'Winii gallery', does(() => { gotShots = then; fromGallery(many); }))], 'cs-pc');
+  sheet(many ? 'Choose pictures from' : 'Choose a picture from', () => [item('cs-pc', 'This PC', does(() => { gotShots = then; send('widget', { op: 'pick', many }); })), item('cs-gal', 'Winii gallery', does(() => { gotShots = then; fromGallery(many, null, p => !p.video); }))], 'cs-pc');
 }
 function widgetPicked(m) { const go = gotShots; gotShots = null; if (go && m.files?.length) go(m.files); }
 function fromGallery(many, then, fits = () => true) {

@@ -17,7 +17,7 @@ public static class Gallery
 {
     public static readonly string Dir =
 #if DEBUG
-        Environment.GetEnvironmentVariable("WINII_GALLERY") ??
+        Environment.GetEnvironmentVariable("WINII_GALLERY") is { Length: > 0 } test ? Path.GetFullPath(test) :
 #endif
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Winii Gallery");
 
@@ -81,6 +81,15 @@ public static class Gallery
     public static bool IsVideo(string file) => Videos.Contains(TypeOf(file));
     /// <summary>Saves something new under a free name, and gives the name it got.</summary>
     public static string Add(string name, string type, byte[] data) { Directory.CreateDirectory(Dir); var full = Free(Clean(name), type); File.WriteAllBytes(full, data); return Path.GetFileName(full); }
+
+    /// <summary>A free name for something about to be made, with the time on it unless it comes from a file that has its own name.</summary>
+    public static string New(string name, string type, bool time = true) { Directory.CreateDirectory(Dir); return Free(Clean(name) + (time ? $" {DateTime.Now:yyyy-MM-dd HH.mm.ss}" : ""), type); }
+    /// <summary>Copies a video in, whole or not at all. It keeps its date, and gives the name it got.</summary>
+    public static string Bring(string from)
+    {
+        var type = TypeOf(from) == ".m4v" ? ".mp4" : TypeOf(from); var to = New(Path.GetFileNameWithoutExtension(from), type, false); var part = to + ".part";
+        try { File.Copy(from, part, true); File.SetAttributes(part, FileAttributes.Normal); File.Move(part, to); } finally { if (File.Exists(part)) File.Delete(part); } return Path.GetFileName(to);
+    }
 
     public static List<Photo> List() => !Directory.Exists(Dir) ? new() : new DirectoryInfo(Dir).EnumerateFiles().Where(f => Types.Contains(f.Extension.ToLowerInvariant())).Select(f => new Photo(Path.GetFileNameWithoutExtension(f.Name), f.Name, new DateTimeOffset(f.CreationTimeUtc < f.LastWriteTimeUtc ? f.CreationTimeUtc : f.LastWriteTimeUtc).ToUnixTimeMilliseconds(), f.LastWriteTimeUtc.Ticks)).OrderByDescending(p => p.When).ToList();
 

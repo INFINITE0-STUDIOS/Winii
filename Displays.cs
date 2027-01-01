@@ -16,6 +16,21 @@ public static class Displays
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref int n, [Out] PathInfo[] paths, ref int m, [Out] ModeInfo[] modes, IntPtr topology);
     [DllImport("user32.dll")] static extern int SetDisplayConfig(int n, [In] PathInfo[]? paths, int m, [In] ModeInfo[]? modes, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int DisplayConfigGetDeviceInfo(ref TargetName name);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SourceName { public Head Head; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; }
+    [StructLayout(LayoutKind.Sequential)] struct WhiteLevel { public Head Head; public uint Level; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int DisplayConfigGetDeviceInfo(ref SourceName name);
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref WhiteLevel level);
+
+    /// <summary>How bright plain white is on an HDR display, where 1 is the standard 80 nits.</summary>
+    public static double White(string display)
+    {
+        foreach (var p in Ask(2).Paths)
+        {
+            var s = new SourceName { Head = new Head { Type = 1, Size = Marshal.SizeOf<SourceName>(), Adapter = p.SA, Id = p.SourceId } }; if (DisplayConfigGetDeviceInfo(ref s) != 0 || s.Name != display) continue;
+            var w = new WhiteLevel { Head = new Head { Type = 11, Size = Marshal.SizeOf<WhiteLevel>(), Adapter = p.TA, Id = p.TargetId } }; if (DisplayConfigGetDeviceInfo(ref w) == 0 && w.Level > 0) return w.Level / 1000.0;
+        }
+        return 1;
+    }
 
     static (PathInfo[] Paths, ModeInfo[] Modes) Ask(uint which)
     {

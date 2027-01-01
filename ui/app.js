@@ -877,6 +877,7 @@ function openSettings() {
     h('h3', {}, 'General'),
     h('label', { className: 'field' }, 'Your name', h('span', { className: 'item box', data: { f: '', k: 'who' } }, h('input', { value: who ?? S.settings.name ?? '', maxLength: 20, spellcheck: false, autocomplete: 'off', oninput: e => { who = e.target.value; clearTimeout(timer); timer = setTimeout(keep, 700); }, onchange: keep }))),
     h('div', { className: 'row' }, item('birth', 'Birthday', openBirthday, '', birthText()), item('browser', 'Default browser', pickBrowser, '', S.settings.browser?.name || 'Not chosen'), item('startup', 'Launch on startup', () => { Sound.play('ok'); send('startup', { on: !S.startup }); }, '', S.startup ? 'On' : 'Off'), toggle('boot', 'Startup animation', on('boot')), toggle('fullscreen', 'Fullscreen', !!S.settings.fullscreen)),
+    h('h3', {}, 'Clips'), h('div', { className: 'row' }, toggle('clips', 'Save clips', on('clips')), toggle('clipMic', 'Microphone in clips', S.settings.clipMic === true)), h('p', { className: 'note' }, on('clips') ? 'Hold Alt + ` in a game to save its last 30 seconds. While you play, Winii keeps only those 30 seconds, and only of the game.' : 'Turn this on to save the last 30 seconds of a game by holding Alt + `.'),
     h('h3', {}, 'Look and Sound'), themeRow(),
     h('div', { className: 'row' }, h('span', { className: 'rowname' }, 'Apps per page'), Object.keys(SIZES).map(n => item('per-' + n, n, () => { Sound.play('ok'); setting('perPage', +n); }, +n === (S.settings.perPage || 14) ? 'on' : ''))),
     h('div', { className: 'row' }, toggle('sound', 'Sound effects', on('sound')), toggle('music', 'Music', on('music')), item('songs', 'Your music', openSongs, '', bgSongs().length ? `${bgSongs().length} added` : 'None added'), item('saver', 'Screensaver', openSaver, '', saverText()), toggle('critters', 'Critters', on('critters')), toggle('player', 'Show mini player', on('player')), item('playreset', 'Reset mini player', resetPlayer)),
@@ -963,6 +964,11 @@ function onMessage(m) {
   if (m.type === 'photos') photosMessage(m);
   if (m.type === 'photoRenamed') photoRenamed(m);
   if (m.type === 'snapped') snapped(m);
+  if (m.type === 'clipped') clipped(m);
+  if (m.type === 'captions') captionsMessage(m);
+  if (m.type === 'speech') speechMessage(m);
+  if (m.type === 'editing' || m.type === 'edited') editMessage(m);
+  if (m.type === 'videosAdded') videosAdded(m);
   if (m.type === 'browsers') browsersMessage(m.list);
   if (m.type === 'windows') windowsMessage(m.list);
   if (m.type === 'lyrics') lyricsMessage(m);

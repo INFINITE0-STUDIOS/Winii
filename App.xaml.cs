@@ -24,7 +24,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, x) => Note(x.ExceptionObject);
     }
 
-    static void Note(object what)
+    public static void Note(object what)
     {
         try { var file = Path.Combine(Store.Dir, "errors.txt"); if (File.Exists(file) && new FileInfo(file).Length > 200_000) File.Move(file, Path.Combine(Store.Dir, "errors.old.txt"), true); File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {what}\n\n"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

@@ -71,11 +71,11 @@ public partial class MainWindow : Window
         _discord.Start(_store.DiscordApp); StartChatii();
         SourceInitialized += (_, _) =>
         {
-            var me = new System.Windows.Interop.WindowInteropHelper(this).Handle; System.Windows.Interop.HwndSource.FromHwnd(me)!.AddHook((IntPtr h, int what, IntPtr a, IntPtr b, ref bool done) => { if (what == 0x312 && a == 77) { done = true; _ = Screenshot(); } if (what == 0x312 && a == 78) { done = true; OpenGameMenu(); } return IntPtr.Zero; });
+            var me = new System.Windows.Interop.WindowInteropHelper(this).Handle; System.Windows.Interop.HwndSource.FromHwnd(me)!.AddHook((IntPtr h, int what, IntPtr a, IntPtr b, ref bool done) => { if (what == 0x312 && a == 77) { done = true; _ = PressShot(); } if (what == 0x312 && a == 78) { done = true; OpenGameMenu(); } return IntPtr.Zero; });
             if (Aside) CtOverlay.Still(me); else _keyTaken = !Gallery.RegisterHotKey(me, 77, 0x4001, 0xC0); // Alt + `, everywhere in Windows, once per press
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(async () => { await Task.Delay(700); await PlaceWindows(); if (_env != null) SendDisplays(); });
-        Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); PartyEnd(); _ctOver?.Close(); _ct.Dispose(); };
+        Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); PartyEnd(); _clips?.Stop(); _ctOver?.Close(); _ct.Dispose(); };
         if (_store.Settings["fullscreen"]?.GetValue<bool>() == true) SetFullscreen(true);
         Loaded += async (_, _) =>
         {
@@ -248,7 +248,7 @@ public partial class MainWindow : Window
             case "setting":
                 _store.Settings[S("key")] = m["value"]?.DeepClone();
                 if (S("key") == "fullscreen") SetFullscreen(m["value"]!.GetValue<bool>());
-                SaveAndSend(); if (S("key") is "dnd" or "ctInvisible") _ = CtHere(true);
+                SaveAndSend(); if (S("key") is "dnd" or "ctInvisible") _ = CtHere(true); if (S("key") is "clips" or "clipMic") ClipsCheck(true);
                 break;
             case "addGame": await AddGame(); break;
             case "removeGame":
@@ -369,6 +369,9 @@ public partial class MainWindow : Window
             case "event": EventDo(S("op"), m); break;
             case "weather": await WeatherDo(S("op"), m); break;
             case "pad": await PadDo(S("op"), S("file"), m); break;
+            case "addVideos": await AddVideos(); break;
+            case "captions": await CaptionsDo(S("op"), S("file")); break;
+            case "editStop": _editing?.Cancel(); break;
             case "photo": await PhotoDo(S("op"), S("file"), m); break;
             case "widget": WidgetDo(S("op"), m); break;
             case "relay": SendTo(S("to"), new JsonObject { ["type"] = "relay", ["data"] = m["data"]?.DeepClone() }.ToJsonString()); break;
@@ -844,7 +847,7 @@ public partial class MainWindow : Window
 
     async Task PhotoDo(string op, string name, JsonObject m)
     {
-        if (Gallery.Find(name) is not { } full) { SendPhotos(); throw new Exception("That picture isn't there anymore"); }
+        if (Gallery.Find(name) is not { } full) { SendPhotos(); throw new Exception(Gallery.IsVideo(name) ? "That video isn't there anymore" : "That picture isn't there anymore"); } var video = Gallery.IsVideo(name);
         switch (op)
         {
             case "copy": try { Gallery.Copy(full); Toast("Copied"); } catch (System.Runtime.InteropServices.COMException) { Toast("Windows couldn't copy that. Try again", true); } return;
@@ -852,10 +855,13 @@ public partial class MainWindow : Window
             case "delete": Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(full, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); Toast("Moved to the Recycle Bin"); break;
             case "rename": { var now = Path.GetFileName(Gallery.Rename(full, m["to"]?.ToString() ?? "")); var i = _store.PhotoFavs.IndexOf(name); if (i >= 0) { _store.PhotoFavs[i] = now; _store.Save(); } CtRenamed(name, now); Send(new { type = "photoRenamed", from = name, to = now }); break; }
             case "save":
-                var d = new SaveFileDialog { Title = "Save picture", Filter = $"This kind of file|*{Path.GetExtension(name)}", DefaultExt = Path.GetExtension(name), FileName = name };
-                if (d.ShowDialog(this) == true) { if (!d.FileName.Equals(full, StringComparison.OrdinalIgnoreCase)) await Task.Run(() => File.Copy(full, d.FileName, true)); Toast("Picture saved"); } return;
+                var d = new SaveFileDialog { Title = video ? "Save video" : "Save picture", Filter = $"This kind of file|*{Path.GetExtension(name)}", DefaultExt = Path.GetExtension(name), FileName = name };
+                if (d.ShowDialog(this) == true) { if (!d.FileName.Equals(full, StringComparison.OrdinalIgnoreCase)) await Task.Run(() => File.Copy(full, d.FileName, true)); Toast(video ? "Video saved" : "Picture saved"); } return;
+            case "crop": EditPicture(full, m); return;
+            case "edit": await EditVideo(full, m); return;
             case "art":
-                var id = m["game"]?.ToString() ?? ""; if (!_games.TryGetValue(id, out var g)) return; var meta = _store.Meta(id); var banner = m["kind"]?.ToString() == "banner"; var old = banner ? meta.Banner : meta.Art; var copy = await Task.Run(() => CopyArt(full));
+                var id = m["game"]?.ToString() ?? ""; if (!_games.TryGetValue(id, out var g)) return; var meta = _store.Meta(id); var banner = m["kind"]?.ToString() == "banner"; var old = banner ? meta.Banner : meta.Art; string? still = null; if (video) { still = Path.Combine(Path.GetTempPath(), "winii-" + Guid.NewGuid().ToString("N") + ".jpg"); File.WriteAllBytes(still, Convert.FromBase64String(m["data"]!.ToString())); } // the frame picked from the video
+                var copy = await Task.Run(() => CopyArt(still ?? full)); if (still != null) File.Delete(still);
                 if (banner) meta.Banner = copy; else meta.Art = copy; DeleteCopy(old); _store.Save(); await Rescan(); Toast($"{(banner ? "Banner" : "Box art")} set for {g.Name}"); return;
         }
         SendPhotos();
@@ -1178,17 +1184,18 @@ public partial class MainWindow : Window
 
     void GameOn(string id, Process? own)
     {
-        _on[id] = (_on.TryGetValue(id, out var was) ? was.Since : DateTime.UtcNow, own); _ = CtHere(); if (_comboWatch.IsEnabled) return;
+        _on[id] = (_on.TryGetValue(id, out var was) ? was.Since : DateTime.UtcNow, own); _ = CtHere(); ClipsCheck(); if (_comboWatch.IsEnabled) return;
         Gallery.RegisterHotKey(Me, 78, 0x4002, 0xC0); // Ctrl + `, only while a game is running
         if (_combo == default) _comboWatch.Tick += (_, _) => WatchCombo(); _combo = DateTime.MaxValue; _comboWatch.Start();
     }
     void GameOver(string id)
     {
-        if (!_on.Remove(id, out var x)) return; _ = CtHere(); if (_on.Count == 0) { _comboWatch.Stop(); Gallery.UnregisterHotKey(Me, 78); _menu?.Close(); }
+        if (!_on.Remove(id, out var x)) return; _ = CtHere(); ClipsCheck(); if (_on.Count == 0) { _comboWatch.Stop(); Gallery.UnregisterHotKey(Me, 78); _menu?.Close(); }
         if (_games.TryGetValue(id, out var g)) _ = BackUp(g, x.Since.AddSeconds(-2));
     }
     void WatchCombo()
     {
+        ClipsFollow();
         if ((Pads.Held() & (Pads.Start | Pads.Back)) != (Pads.Start | Pads.Back)) { _combo = DateTime.MaxValue; _comboUsed = false; return; }
         if (_combo == DateTime.MaxValue) _combo = DateTime.UtcNow; if (!_comboUsed && (DateTime.UtcNow - _combo).TotalMilliseconds > 450) { _comboUsed = true; OpenGameMenu(); }
     }
