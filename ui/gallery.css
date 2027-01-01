@@ -23,7 +23,7 @@
 #overlay:has(>.gallery,>.viewer){padding-bottom:0}#overlay:has(>.viewer) .panel{margin-bottom:3.4rem}
 .pickgame{display:flex;flex-direction:column;width:34rem;max-height:84%}.pgtop{padding:1.6rem 2rem 0}.pgtop .find{display:block;margin-top:1rem}.pickgame .find input{width:100%;padding:.7rem 1.3rem;border-radius:1.45rem;background:var(--slot);box-shadow:var(--rim);user-select:text}.pickgame .menulist{margin-top:.2rem}
 .viewer.under :is(.vbar,h2){opacity:0}
-.gtop{display:flex;align-items:center;gap:.8rem;padding:1.3rem 2.6rem 0;position:relative;z-index:1}.gtop .item:not(.box){padding:.6rem 1.5rem}.gfind{flex:1;max-width:28rem;margin-left:auto}.gfind input{width:100%;padding:.6rem 1.3rem;border-radius:1.45rem;background:var(--slot);box-shadow:var(--rim);user-select:text}.gtop+.scroll{padding-top:1.3rem}
+.gtop{display:flex;align-items:center;gap:.8rem;padding:1.3rem 2.6rem 0;position:relative;z-index:1}.gtop .item:not(.box){padding:.6rem 1.5rem}.gtop .gadd{margin-left:auto}.gfind{flex:1;max-width:28rem;margin-left:auto}.gfind input{width:100%;padding:.6rem 1.3rem;border-radius:1.45rem;background:var(--slot);box-shadow:var(--rim);user-select:text}.gtop+.scroll{padding-top:1.3rem}
 .viewer .capsay{position:absolute;right:2rem;top:1.3rem;padding:.35rem 1rem;border-radius:1rem;background:#000a}.viewer .capsay[hidden]{display:none}.viewer video::cue{background:#000b;color:#fff;font-family:inherit}
 .viewer:has(>video) .vbar{padding-bottom:5.2rem;pointer-events:none}.viewer>video~.vbar .item{pointer-events:auto}
 /* Cutting and cropping */

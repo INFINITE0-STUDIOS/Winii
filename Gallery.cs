@@ -84,10 +84,10 @@ public static class Gallery
 
     /// <summary>A free name for something about to be made, with the time on it unless it comes from a file that has its own name.</summary>
     public static string New(string name, string type, bool time = true) { Directory.CreateDirectory(Dir); return Free(Clean(name) + (time ? $" {DateTime.Now:yyyy-MM-dd HH.mm.ss}" : ""), type); }
-    /// <summary>Copies a video in, whole or not at all. It keeps its date, and gives the name it got.</summary>
+    /// <summary>Copies a picture or video in, whole or not at all. It keeps its date, and gives the name it got.</summary>
     public static string Bring(string from)
     {
-        var type = TypeOf(from) == ".m4v" ? ".mp4" : TypeOf(from); var to = New(Path.GetFileNameWithoutExtension(from), type, false); var part = to + ".part";
+        var type = TypeOf(from) switch { ".m4v" => ".mp4", ".jfif" => ".jpg", var t => t }; var to = New(Path.GetFileNameWithoutExtension(from), type, false); var part = to + ".part";
         try { File.Copy(from, part, true); File.SetAttributes(part, FileAttributes.Normal); File.Move(part, to); } finally { if (File.Exists(part)) File.Delete(part); } return Path.GetFileName(to);
     }
 

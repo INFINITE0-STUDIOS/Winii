@@ -60,16 +60,18 @@ public partial class MainWindow
     }
 
     // ---------- adding videos ----------
-    async Task AddVideos()
+    async Task AddFiles(bool videos)
     {
-        var d = new OpenFileDialog { Title = "Add videos", Filter = "Videos|*.mp4;*.m4v;*.webm;*.mov", Multiselect = true }; string[] files;
+        string[] types = videos ? [".mp4", ".m4v", ".webm", ".mov"] : [".png", ".jpg", ".jpeg", ".jfif", ".gif", ".webp"], files;
+        var d = new OpenFileDialog { Title = videos ? "Add videos" : "Add pictures", Filter = (videos ? "Videos|" : "Pictures and GIFs|") + string.Join(';', types.Select(t => "*" + t)), Multiselect = true };
 #if DEBUG
-        if (Environment.GetEnvironmentVariable("WINII_PICK") is { Length: > 0 } test) files = test.Split('|'); else
+        if (Environment.GetEnvironmentVariable("WINII_PICK") is { Length: > 0 } test) files = (File.Exists(test + ".txt") ? File.ReadAllText(test + ".txt") : test).Split('|'); else
 #endif
         { if (d.ShowDialog(this) != true) return; files = d.FileNames; }
-        var big = files.Sum(f => new FileInfo(f).Length) > 200_000_000; if (big) Toast(files.Length == 1 ? "Adding your video…" : "Adding your videos…"); string? first = null;
-        foreach (var f in files) { if (Path.GetExtension(f).ToLowerInvariant() is not (".mp4" or ".m4v" or ".webm" or ".mov")) throw new Exception("Winii can only add MP4, WebM and MOV videos"); var now = await Task.Run(() => Gallery.Bring(f)); first ??= now; }
-        SendPhotos(); Send(new { type = "videosAdded", file = first, n = files.Length });
+        if (files.Any(f => !types.Contains(Path.GetExtension(f).ToLowerInvariant()))) throw new Exception(videos ? "Winii can only add MP4, WebM and MOV videos" : "Winii can only add PNG, JPG, GIF and WebP pictures");
+        var big = files.Sum(f => new FileInfo(f).Length) > 200_000_000; if (big) Toast(!videos ? "Adding your pictures…" : files.Length == 1 ? "Adding your video…" : "Adding your videos…"); string? first = null;
+        foreach (var f in files) { var now = await Task.Run(() => Gallery.Bring(f)); first ??= now; }
+        SendPhotos(); Send(new { type = "filesAdded", videos, file = first, n = files.Length });
     }
 
     // ---------- captions ----------

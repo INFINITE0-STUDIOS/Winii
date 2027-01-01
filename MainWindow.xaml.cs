@@ -369,7 +369,8 @@ public partial class MainWindow : Window
             case "event": EventDo(S("op"), m); break;
             case "weather": await WeatherDo(S("op"), m); break;
             case "pad": await PadDo(S("op"), S("file"), m); break;
-            case "addVideos": await AddVideos(); break;
+            case "addVideos": await AddFiles(true); break;
+            case "addPictures": await AddFiles(false); break;
             case "captions": await CaptionsDo(S("op"), S("file")); break;
             case "editStop": _editing?.Cancel(); break;
             case "photo": await PhotoDo(S("op"), S("file"), m); break;

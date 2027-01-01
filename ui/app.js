@@ -968,7 +968,7 @@ function onMessage(m) {
   if (m.type === 'captions') captionsMessage(m);
   if (m.type === 'speech') speechMessage(m);
   if (m.type === 'editing' || m.type === 'edited') editMessage(m);
-  if (m.type === 'videosAdded') videosAdded(m);
+  if (m.type === 'filesAdded') filesAdded(m);
   if (m.type === 'browsers') browsersMessage(m.list);
   if (m.type === 'windows') windowsMessage(m.list);
   if (m.type === 'lyrics') lyricsMessage(m);

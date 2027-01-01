@@ -82,4 +82,4 @@ function speechMessage(m) {
   if (m.ready && l) { l.done(); CAPS = null; back(); toast('Captions are ready to use'); askCaps((PHOTOS || []).find(p => p.file === layers.at(-1)?.viewer)); }
 }
 function clipped(m) { if (m.ok) { Sound.play('note'); toast('Clip saved to your gallery'); } else toast(m.text, true); }
-function videosAdded(m) { toast(m.n === 1 ? 'Video added' : `${m.n} videos added`); const g = layers.find(l => l.gallery); if (g && m.file) { g.focus = 'ph-' + m.file; vidLook = ''; if (layers.at(-1) === g) { g.drawn = false; drawLayer(); } } }
+function filesAdded(m) { const what = m.videos ? 'video' : 'picture'; toast(m.n === 1 ? `${m.videos ? 'Video' : 'Picture'} added` : `${m.n} ${what}s added`); const g = layers.find(l => l.gallery); if (g && m.file) { g.focus = 'ph-' + m.file; vidLook = ''; favsOnly = false; if (layers.at(-1) === g) { g.drawn = false; drawLayer(); } } }
