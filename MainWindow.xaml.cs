@@ -71,11 +71,11 @@ public partial class MainWindow : Window
         _discord.Start(_store.DiscordApp); StartChatii();
         SourceInitialized += (_, _) =>
         {
-            var me = new System.Windows.Interop.WindowInteropHelper(this).Handle; System.Windows.Interop.HwndSource.FromHwnd(me)!.AddHook((IntPtr h, int what, IntPtr a, IntPtr b, ref bool done) => { if (what == 0x312 && a == 77) { done = true; _ = PressShot(); } if (what == 0x312 && a == 78) { done = true; OpenGameMenu(); } return IntPtr.Zero; });
+            var me = new System.Windows.Interop.WindowInteropHelper(this).Handle; System.Windows.Interop.HwndSource.FromHwnd(me)!.AddHook((IntPtr h, int what, IntPtr a, IntPtr b, ref bool done) => { if (what == 0x312 && a == 77) { done = true; _ = PressShot(); } if (what == 0x312 && a == 78) { done = true; OpenGameMenu(); } if (what == 0x312 && a >= 200 && a < 224) { done = true; VolumePressed((int)a); } return IntPtr.Zero; });
             if (Aside) CtOverlay.Still(me); else _keyTaken = !Gallery.RegisterHotKey(me, 77, 0x4001, 0xC0); // Alt + `, everywhere in Windows, once per press
         };
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(async () => { await Task.Delay(700); await PlaceWindows(); if (_env != null) SendDisplays(); });
-        Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); PartyEnd(); _clips?.Stop(); _ctOver?.Close(); _ct.Dispose(); };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(async () => { await Task.Delay(700); await PlaceWindows(); Shadow(); if (_env != null) SendDisplays(); });
+        Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); PartyEnd(); _clips?.Stop(); _ctOver?.Close(); LightEnd(); _ct.Dispose(); };
         if (_store.Settings["fullscreen"]?.GetValue<bool>() == true) SetFullscreen(true);
         Loaded += async (_, _) =>
         {
@@ -237,7 +237,7 @@ public partial class MainWindow : Window
         switch (S("cmd"))
         {
             case "ready" when _from.Value is "plaza" or "top": SendState(); Send(new { type = "active", on = _live }); Send(new { type = "playing", now = _playing }); break;
-            case "ready": await Rescan(); Remind(); Send(new { type = "active", on = IsActive }); Send(new { type = "playing", now = _playing }); if (_playing == null) _ = _media.Start(); _ = CheckAchievements(4); _ = Friends("open", "", ""); _ = RefreshLibrary(); _watch.Start(); await PlaceWindows(); break;
+            case "ready": _ = LinkWatch(); _ = ChargeWatch(); LightStart(); await Rescan(); Remind(); Send(new { type = "active", on = IsActive }); Send(new { type = "playing", now = _playing }); if (_playing == null) _ = _media.Start(); _ = CheckAchievements(4); _ = Friends("open", "", ""); _ = RefreshLibrary(); _watch.Start(); await PlaceWindows(); break;
             case "rescan":
                 PcApps.Forget();
                 foreach (var tried in _store.Metas.Values) tried.ArtTried = tried.LogoTried = tried.BannerTried = false;
@@ -248,7 +248,7 @@ public partial class MainWindow : Window
             case "setting":
                 _store.Settings[S("key")] = m["value"]?.DeepClone();
                 if (S("key") == "fullscreen") SetFullscreen(m["value"]!.GetValue<bool>());
-                SaveAndSend(); if (S("key") is "dnd" or "ctInvisible") _ = CtHere(true); if (S("key") is "clips" or "clipMic") ClipsCheck(true);
+                SaveAndSend(); if (S("key") is "dnd" or "ctInvisible") _ = CtHere(true); if (S("key") is "clips" or "clipMic") ClipsCheck(true); if (S("key") == "bars") VolumeKeys();
                 break;
             case "addGame": await AddGame(); break;
             case "removeGame":
@@ -377,6 +377,8 @@ public partial class MainWindow : Window
             case "widget": WidgetDo(S("op"), m); break;
             case "relay": SendTo(S("to"), new JsonObject { ["type"] = "relay", ["data"] = m["data"]?.DeepClone() }.ToJsonString()); break;
             case "net": await Net(S("op"), m); break;
+            case "light": await DoLight(S("op"), m); break;
+            case "battery": if (S("op") == "saver") await ChargeSaver(m["on"]!.GetValue<bool>()); else await SendCharge(); break;
             case "bt": await Bt(S("op"), m); break;
             case "audio": if (S("id") != "") { Practice(() => AudioDevices.Use(S("id"))); await Task.Delay(150); } SendAudio(); break;
             case "displays": await Screens(S("op"), m); break;
@@ -898,6 +900,29 @@ public partial class MainWindow : Window
     void CheckAway() { if (IsActive || _extras.Values.Any(x => x.IsActive)) return; _live = false; Send(new { type = "active", on = false }); Hear(); _windows.Stop(); }
 
     // ---------- connections ----------
+    System.Windows.Threading.DispatcherTimer? _charge;
+    /// <summary>Keeps the battery at the top right, on devices that have one: when Windows says it changed, and twice a minute for the time left.</summary>
+    async Task ChargeWatch()
+    {
+        if (_charge == null)
+        {
+            _charge = new() { Interval = TimeSpan.FromSeconds(30) }; _charge.Tick += (_, _) => _ = SendCharge();
+            try { Windows.Devices.Power.Battery.AggregateBattery.ReportUpdated += (_, _) => Dispatcher.InvokeAsync(SendCharge); } catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { Debug.WriteLine(ex); }
+            Microsoft.Win32.SystemEvents.PowerModeChanged += (_, _) => Dispatcher.InvokeAsync(SendCharge);
+        }
+        await SendCharge();
+    }
+    async Task SendCharge() { var state = await Task.Run(Charge.Read); if (_charge != null) _charge.IsEnabled = state != null; Send(new { type = "battery", state }); }
+    async Task ChargeSaver(bool on)
+    {
+        // What it was before goes back when it's turned off
+        if (on) { if (Charge.SaverLevel() is >= 0 and < 100 and var was) { _store.Settings["saverWas"] = was; _store.Save(); } Charge.SetSaverLevel(100); }
+        else Charge.SetSaverLevel(_store.Settings["saverWas"]?.GetValue<int>() is { } back and < 100 ? back : 20);
+        await Task.Delay(300); await SendCharge();
+    }
+    bool _linked;
+    async Task LinkWatch() { if (!_linked) { _linked = true; Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += _ => Dispatcher.InvokeAsync(SendLink); } await SendLink(); }
+    async Task SendLink() { var (by, online) = await Task.Run(Network.Link); Send(new { type = "link", by, online }); }
     readonly Network _net = new(); Bluetooth? _bt; CancellationTokenSource? _speed;
     static void Practice(Action real)
     {

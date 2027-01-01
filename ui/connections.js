@@ -87,7 +87,10 @@ function connectionsMessage(m) {
   else if (m.type === 'wireless') toast(m.wifi ? 'Pick your display in the Windows panel' : 'Wireless displays need Wi-Fi, and this PC doesn\'t seem to have it', !m.wifi);
   else if (m.type === 'displays') { SCREENS = m; redraw(dispPanel); } else if (m.type === 'displaysChanged') keepDisplays(); else if (m.type === 'displaysUndone') { afterExtend = null; if (layers.at(-1)?.keeping) back(); }
 }
-const connRow = () => h('div', { className: 'row' }, item('c-net', 'Internet', openInternet), item('c-bt', 'Bluetooth', openBluetooth), item('c-pads', 'Controllers', openGamepads), item('c-audio', 'Speakers and microphones', openAudio), item('c-disp', 'Displays', openDisplays));
+// The icon at the top: Wi-Fi or Ethernet, crossed out without internet
+function linkMessage(m) { const b = $('#net'), how = m.by === 'wired' ? 'Ethernet' : m.by === 'wifi' ? 'Wi-Fi' : m.by ? 'Internet' : 'Not connected'; b.className = (m.by === 'wired' ? 'wired' : '') + (m.online ? '' : ' off'); b.title = m.by && !m.online ? how + ', no internet' : how; b.setAttribute('aria-label', 'Internet: ' + b.title); }
+$('#net').onclick = () => { if (booting || starting || layers.includes(netPanel)) return; setDock(false); openInternet(); };
+const connRow = () => h('div', { className: 'row' }, item('c-net', 'Internet', openInternet), BAT ? item('c-batt', 'Battery', openBattery, '', BAT.percent + '%') : null, item('c-bt', 'Bluetooth', openBluetooth), item('c-pads', 'Controllers', openGamepads), item('c-audio', 'Speakers and microphones', openAudio), item('c-disp', 'Displays', openDisplays), item('c-light', 'Light', openLight));
 
 // ---------- Winii on more than one display ----------
 // The plaza and the top screen are Winii too, in windows of their own. They pass notes to each other through the program

@@ -279,6 +279,7 @@ function move(dir) {
   if (dir === 'up' && !layers.length && (view === 'plaza' || focused()?.matches('.tab'))) return device === 'pad' ? setIcons() : setDock(true, true); // controllers open the taskbar with the right stick, and this goes to the icons beside the clock
   if (layers.length && pickInView(dir)) return;
   if (!layers.length && view === 'plaza') { const n = plazaGames().length, to = plazaSel + (dir === 'left' ? -1 : dir === 'right' ? 1 : 0); if (to !== plazaSel && to >= 0 && to < n) { plazaSel = to; Sound.play('move', to); describe(); } return; }
+  if (layers.at(-1)?.grab?.(dir)) return;
   if ((layers.at(-1)?.maker || layers.at(-1)?.widget || layers.at(-1)?.sliders) && nudge(dir)) return;
   if (focused()?.matches('.bgseek') && (dir === 'left' || dir === 'right')) { Sound.seek(Sound.place() + (dir === 'right' ? 5 : -5)); return paintSongs(); }
   if (focused()?.matches('.pseek') && (dir === 'left' || dir === 'right')) return seekBy(dir === 'right' ? 5 : -5);
@@ -316,7 +317,7 @@ addEventListener('mousemove', e => {
   if (!e.movementX && !e.movementY) return; // ignore moves caused by the page shifting under a still mouse
   useDevice('keys'); document.body.style.cursor = ''; document.body.classList.add('mouse');
   if (booting || starting) return;
-  if (Plaza.holding() || dockDrag?.on || playerDrag?.on || seeking) return; // carrying a critter, a taskbar icon or the player
+  if (Plaza.holding() || dockDrag?.on || iconDrag?.on || playerDrag?.on || seeking) return; // carrying a critter, a taskbar icon or the player
   if (!drag) dockMouse(e.clientY);
   if (drag) { if (drag.mouse) dragMouse(e.clientX, e.clientY); return; }
   if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) { startDrag(press); return; }
@@ -325,7 +326,7 @@ addEventListener('mousemove', e => {
   const i = view === 'plaza' && !layers.length && e.target.id === 'sea' ? Plaza.hit(e.clientX, e.clientY) : -1;
   if (i >= 0) hoverPlaza(i); else leave();
 });
-addEventListener('mousedown', e => { if (e.isTrusted && performance.now() - touchAt < 900 && !booting) return; if (booting) endBoot(); else if (e.button === 0) pressTile(e); else if (e.button === 2 && !layers.length && e.target.closest('#player')) playerMenu(); else if (e.button === 2 && !layers.length && e.target.closest('#tabs .tab')) tabMenu(e.target.closest('.tab').dataset.k.slice(4)); else if (e.button === 2 && !layers.length && e.target.closest('.widget')) widgetMenu(e.target.closest('.widget').dataset.k); else if (e.button === 2 && layers.at(-1)?.context?.(e)) return; else if (e.button === 2 || e.button === 3) act('back'); });
+addEventListener('mousedown', e => { if (e.isTrusted && performance.now() - touchAt < 900 && !booting) return; if (booting) endBoot(); else if (e.button === 0) pressTile(e); else if (e.button === 2 && !layers.length && e.target.closest('#player')) playerMenu(); else if (e.button === 2 && !layers.length && e.target.closest('#tabs .tab')) tabMenu(e.target.closest('.tab').dataset.k.slice(4)); else if (e.button === 2 && !layers.length && e.target.closest('.widget')) widgetMenu(e.target.closest('.widget').dataset.k); else if (e.button === 2 && !layers.length && iconAt(e.target)) askHide(iconAt(e.target)); else if (e.button === 2 && layers.at(-1)?.context?.(e)) return; else if (e.button === 2 || e.button === 3) act('back'); });
 let plazaHover = -1;
 document.documentElement.addEventListener('mouseleave', e => { leave(); if (e.clientY <= 2) dockMouse(0); });
 function hoverPlaza(i) {
@@ -640,7 +641,7 @@ function orderDock() { const l = S.settings.dock; if (dockDrag || !Array.isArray
 $('#dock').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (b && e.button === 0) dockDrag = { b, x: e.clientX, grab: e.clientX - b.getBoundingClientRect().left, on: false }; });
 addEventListener('pointermove', e => {
   const d = dockDrag; if (!d) return; if (!d.on) { if (Math.abs(e.clientX - d.x) < 7) return; d.on = true; d.b.classList.add('moving'); Sound.play('ok'); }
-  const dock = $('#dock'), left = dock.getBoundingClientRect().left, all = dockButtons(), rest = all.filter(b => b !== d.b), middle = e.clientX - d.grab + d.b.offsetWidth / 2 - left, to = rest.filter(b => b.offsetLeft + b.offsetWidth / 2 < middle).length;
+  const dock = $('#dock'), left = dock.getBoundingClientRect().left, all = dockButtons().filter(b => !b.classList.contains('gone')), rest = all.filter(b => b !== d.b), middle = e.clientX - d.grab + d.b.offsetWidth / 2 - left, to = rest.filter(b => b.offsetLeft + b.offsetWidth / 2 < middle).length;
   if (to !== all.indexOf(d.b)) { const was = new Map(rest.map(b => [b, b.offsetLeft])); dock.insertBefore(d.b, rest[to] || null); Sound.play('move', to); rest.forEach(b => { const dx = was.get(b) - b.offsetLeft; if (dx) b.animate([{ translate: `${dx}px 0` }, { translate: '0 0' }], { duration: 180, easing: 'ease-out' }); }); }
   d.b.style.translate = `${e.clientX - d.grab - left - d.b.offsetLeft}px 0`;
 });
@@ -649,7 +650,7 @@ addEventListener('pointerup', dropDock); addEventListener('pointercancel', dropD
 // With the keyboard, the dock's icons and the ones beside the clock are one row. With a controller they're apart
 let dockAt = 0, iconRow = false; // iconRow: on the icons beside the clock
 function setIcons() { if (docked || drag || booting || starting) return; docked = iconRow = true; document.body.classList.add('docked'); dockAt = -1; pickDock(dockItems().findIndex(b => b.id === 'gear')); }
-const dockItems = () => iconRow ? [...document.querySelectorAll('#status button')].filter(b => !b.hidden && b.offsetParent) : [...document.querySelectorAll('#dock button'), ...document.querySelectorAll(device === 'pad' ? '#none' : '#status button'), ...document.querySelectorAll('#player:not([hidden]) [data-p]')].filter(b => !b.hidden && (b.closest('#dock') || b.offsetParent));
+const dockItems = () => (iconRow ? [...document.querySelectorAll('#status button')].filter(b => !b.hidden && b.offsetParent) : [...document.querySelectorAll('#dock button'), ...document.querySelectorAll(device === 'pad' ? '#none' : '#status button'), ...document.querySelectorAll('#player:not([hidden]) [data-p]')].filter(b => !b.hidden && (b.closest('#dock') || b.offsetParent))).filter(b => !b.classList.contains('gone'));
 function pickDock(i) {
   const all = dockItems(); if (i >= all.length || (docked && i < 0)) return;
   all.forEach((b, n) => b.classList.toggle('focus', n === i)); if (docked && i !== dockAt) Sound.play('move', i); dockAt = Math.max(0, i);
@@ -880,7 +881,7 @@ function openSettings() {
     h('h3', {}, 'Clips'), h('div', { className: 'row' }, toggle('clips', 'Save clips', on('clips')), toggle('clipMic', 'Microphone in clips', S.settings.clipMic === true)), h('p', { className: 'note' }, on('clips') ? 'Hold Alt + ` in a game to save its last 30 seconds. While you play, Winii keeps only those 30 seconds, and only of the game.' : 'Turn this on to save the last 30 seconds of a game by holding Alt + `.'),
     h('h3', {}, 'Look and Sound'), themeRow(),
     h('div', { className: 'row' }, h('span', { className: 'rowname' }, 'Apps per page'), Object.keys(SIZES).map(n => item('per-' + n, n, () => { Sound.play('ok'); setting('perPage', +n); }, +n === (S.settings.perPage || 14) ? 'on' : ''))),
-    h('div', { className: 'row' }, toggle('sound', 'Sound effects', on('sound')), toggle('music', 'Music', on('music')), item('songs', 'Your music', openSongs, '', bgSongs().length ? `${bgSongs().length} added` : 'None added'), item('saver', 'Screensaver', openSaver, '', saverText()), toggle('critters', 'Critters', on('critters')), toggle('player', 'Show mini player', on('player')), item('playreset', 'Reset mini player', resetPlayer)),
+    h('div', { className: 'row' }, toggle('sound', 'Sound effects', on('sound')), toggle('music', 'Music', on('music')), item('songs', 'Your music', openSongs, '', bgSongs().length ? `${bgSongs().length} added` : 'None added'), item('saver', 'Screensaver', openSaver, '', saverText()), toggle('critters', 'Critters', on('critters')), toggle('bars', 'Winii volume and light bars', on('bars')), item('icons', 'Show or hide icons', openIcons, '', iconsOff().length ? `${iconsOff().length} hidden` : ''), toggle('player', 'Show mini player', on('player')), item('playreset', 'Reset mini player', resetPlayer)),
     h('h3', {}, 'Library'), h('div', { className: 'row' }, item('add', 'Add apps', openAdd), item('rescan', 'Look for new apps', () => send('rescan')), item('transfer', 'Transfer data', openTransfer), item('hidden', 'Hidden', openHidden, '', String(S.games.filter(g => g.hidden).length)), item('saves', 'Save backups', openSaveFolder, '', S.settings.saveFolder ? 'On' : 'Not set up'), item('scan', 'Scan all apps for art', () => { if (!S.artKey) return openKey(); if (SCAN) return; Sound.play('ok'); SCAN = { at: 0, total: 0 }; send('scanArt'); drawLayer(); }, '', scanText())),
     h('div', { className: 'row' }, h('span', { className: 'rowname' }, 'Groups'), S.groups.map(c => item('grp-' + c.id, c.name, () => editGroup(c), '', count(c.games.filter(byId).length))), item('newgrp', 'New group', () => editGroup(null)), item('showgrp', 'Show or hide groups', openGroupList, '', hiddenTabs().length ? `${hiddenTabs().length} hidden` : '')),
     h('h3', {}, 'Emulators'), h('div', { className: 'row' }, item('manage', 'Manage emulators', openManage, '', myEmus().some(needsUpdate) ? `${myEmus().filter(needsUpdate).length} to update` : String(myEmus().length)), S.systems.map(s => item('sys-' + s.id, s.name, () => openSystem(s), '', countGames(S.games.filter(g => g.group === "sys:" + s.id).length)))),
@@ -950,7 +951,7 @@ function onMessage(m) {
     Sound.set({ sound: on('sound'), music: on('music') && ROLE === 'main' });
     drawTop(); loadSongs();
     if (S.spotify && !signedIn && layers.at(-1)?.music) setTimeout(() => { layers.at(-1).focus = 'sfind'; loadHome(); });
-    screensChanged(); orderDock(); placePlayer(); if (NOW) showLyrics();
+    screensChanged(); orderDock(); orderIcons(); placePlayer(); if (NOW) showLyrics();
     signedIn = S.spotify; const first = !loaded; loaded = true; render(); if (layers.length && !layers.at(-1).chat && !layers.at(-1).busy && document.activeElement?.tagName !== 'INPUT') drawLayer(); describe();
     skyAsk(); if (first && S.widgets?.some(w => w.kind === 'note')) send('pad', { op: 'list' });
     if (first) boot();
@@ -969,6 +970,9 @@ function onMessage(m) {
   if (m.type === 'speech') speechMessage(m);
   if (m.type === 'editing' || m.type === 'edited') editMessage(m);
   if (m.type === 'filesAdded') filesAdded(m);
+  if (m.type === 'link') linkMessage(m);
+  if (m.type === 'battery') batteryMessage(m);
+  if (m.type === 'light') lightMessage(m);
   if (m.type === 'browsers') browsersMessage(m.list);
   if (m.type === 'windows') windowsMessage(m.list);
   if (m.type === 'lyrics') lyricsMessage(m);

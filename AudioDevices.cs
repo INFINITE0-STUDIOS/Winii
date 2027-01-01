@@ -39,6 +39,13 @@ public static class AudioDevices
     /// <summary>The PC's volume from 0 to 1, or null when there's nothing to play sound on.</summary>
     public static double? Volume() => Speaker() is { } v && v.GetMasterVolumeLevelScalar(out var level) == 0 ? v.GetMute(out var off) == 0 && off ? 0 : level : null;
     public static void SetVolume(double level) { if (Speaker() is not { } v) return; var who = Guid.Empty; v.SetMasterVolumeLevelScalar((float)level, ref who); v.SetMute(level <= 0, ref who); }
+    /// <summary>One press of a volume key: 1 up, -1 down, 0 mute. Gives what it is now, or null when there's nothing to play sound on.</summary>
+    public static (double Level, bool Off)? Press(int way)
+    {
+        if (Speaker() is not { } v || v.GetMasterVolumeLevelScalar(out var level) != 0) return null; v.GetMute(out var off); var who = Guid.Empty; double now = level;
+        if (way == 0) { off = !off; v.SetMute(off, ref who); } else { now = Math.Clamp(Math.Round(level * 100) + way * 2, 0, 100) / 100; v.SetMasterVolumeLevelScalar((float)now, ref who); off = false; v.SetMute(off, ref who); }
+        return (now, off);
+    }
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IVolume { [PreserveSig] int A(IntPtr p); [PreserveSig] int B(IntPtr p); [PreserveSig] int C(out int n); [PreserveSig] int D(float v, ref Guid g); [PreserveSig] int SetMasterVolumeLevelScalar(float v, ref Guid g); [PreserveSig] int E(out float v); [PreserveSig] int GetMasterVolumeLevelScalar(out float v); [PreserveSig] int F(uint c, float v, ref Guid g); [PreserveSig] int G(uint c, float v, ref Guid g); [PreserveSig] int H(uint c, out float v); [PreserveSig] int I(uint c, out float v); [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool on, ref Guid g); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool on); }
 

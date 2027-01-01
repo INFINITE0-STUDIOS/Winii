@@ -38,6 +38,19 @@ public sealed class Network
         };
     }
 
+    /// <summary>Just Wi-Fi or Ethernet, and whether the internet works. It doesn't look for networks, so Windows has nothing to ask about.</summary>
+    public static (string? By, bool Online) Link()
+    {
+        try
+        {
+            static string? Kind(ConnectionProfile? p) => p?.NetworkAdapter?.IanaInterfaceType switch { 6 => "wired", 71 => "wifi", _ => null };
+            var now = NetworkInformation.GetInternetConnectionProfile(); var by = Kind(now);
+            if (by == null) { var all = NetworkInformation.GetConnectionProfiles().Where(p => p.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.None).Select(Kind).ToList(); by = all.Contains("wired") ? "wired" : all.Contains("wifi") ? "wifi" : now == null ? null : "other"; } // a VPN runs over one of them
+            return (by, now?.GetNetworkConnectivityLevel() == NetworkConnectivityLevel.InternetAccess);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { Debug.WriteLine(ex); return ("other", true); }
+    }
+
     public async Task<bool> HasWifi() => await Adapter() != null;
     static bool Locked(WiFiAvailableNetwork n) => n.SecuritySettings.NetworkAuthenticationType is not (NetworkAuthenticationType.Open80211 or NetworkAuthenticationType.None);
 

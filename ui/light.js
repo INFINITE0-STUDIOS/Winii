@@ -1,0 +1,15 @@
+// The Light page: how bright each display is, and night light. Uses the helpers in app.js and connections.js
+let LIGHT = null, lightPanel = null, lightHeld = false;
+const hourName = n => new Date(2024, 0, 1, n).toLocaleTimeString([], { hour: 'numeric' });
+function openLight() { LIGHT = null; lightHeld = false; lightPanel = connPanel('Light', lightBody, 'li-0', () => { lightPanel = null; }); lightPanel.sliders = true; send('light', { op: 'state' }); }
+function lightMessage(m) { LIGHT = m; if (lightPanel && !lightHeld && layers.at(-1) === lightPanel) drawLayer(); }
+function lightBody() {
+  const l = LIGHT; if (!l) return [h('p', {}, 'Looking for displays…')];
+  const slide = (s, i) => h('label', { className: 'field slide-row light' }, h('span', {}, s.name, ' ', h('b', {}, s.level + '%')), h('span', { className: 'item box', data: { f: '', k: 'li-' + i, step: 5 } }, h('input', { type: 'range', min: 0, max: 100, value: s.level, ariaLabel: s.name + ' light level', onpointerdown: () => lightHeld = true, oninput: e => { s.level = +e.target.value; e.target.closest('label').querySelector('b').textContent = s.level + '%'; send('light', { op: 'set', id: s.id, level: s.level }); }, onchange: e => { lightHeld = false; e.target.blur(); redraw(lightPanel); } })));
+  const auto = more => { Sound.play('ok'); send('light', { op: 'auto', on: l.auto, from: l.from, to: l.to, ...more }); };
+  const hours = (k, title, now) => sheet(title, () => Array.from({ length: 24 }, (_, n) => item('hr-' + n, hourName(n), does(() => auto({ [k]: n })), n === now ? 'on' : '')), 'hr-' + now);
+  return [l.screens.length ? l.screens.map(slide) : h('p', {}, 'No displays were found.'), l.screens.some(s => s.shaded) ? h('p', { className: 'note' }, 'A display here doesn\'t let apps change its light, so Winii darkens the picture instead while it\'s open. Screenshots and clips aren\'t darkened.') : null,
+    h('h3', {}, 'Night light'), h('p', {}, 'Makes colors warmer, which is easier on your eyes in the dark.'), ...(l.night == null ? [h('p', { className: 'note' }, 'Windows hasn\'t set up its night light yet. Turn it on once in Windows settings, then Winii can do it from here.'), h('div', { className: 'row' }, item('li-win', 'Open Windows settings', () => { Sound.play('ok'); send('light', { op: 'windows' }); }), item('li-again', 'Check again', () => { Sound.play('ok'); send('light', { op: 'state' }); }))]
+      : [h('div', { className: 'row' }, item('li-night', 'Night light', () => { Sound.play('ok'); send('light', { op: 'night', on: !l.night }); }, '', l.night ? 'On' : 'Off'), item('li-auto', 'Turn on at night', () => auto({ on: !l.auto }), '', l.auto ? 'On' : 'Off'), l.auto ? [item('li-from', 'From', () => hours('from', 'Turn on at', l.from), '', hourName(l.from)), item('li-to', 'Until', () => hours('to', 'Turn off at', l.to), '', hourName(l.to))] : null),
+        l.auto ? h('p', { className: 'note' }, 'It switches while Winii is open. If you turn it on or off yourself, it stays that way until the next time.') : null])].flat().filter(Boolean);
+}

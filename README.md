@@ -32,6 +32,8 @@ Winii isn't code signed, so Windows may show a "Windows protected your PC" messa
 - Shows which controllers are connected, with their batteries
 - A menu over your running game, and screenshots with <kbd>Alt</kbd> + <kbd>`</kbd>
 - Hold <kbd>Alt</kbd> + <kbd>`</kbd> in a game to save its last 30 seconds as a video
+- Volume and light bars that match your theme, a light level for each display, and night light that can turn on by itself
+- Your internet and battery at a glance, with a battery page on laptops and handhelds
 - A gallery for pictures and videos, with cropping, cutting, and captions made on your PC
 - Backs up emulator saves after you play
 
