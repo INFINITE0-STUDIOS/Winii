@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.1.5</Version>
+    <Version>1.1.6</Version>
     <PathMap>$(MSBuildProjectDirectory)=/winii</PathMap> <!-- so built files don't hold the builder's folder names -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
