@@ -16,6 +16,7 @@ public partial class MainWindow
     static readonly Dictionary<string, string[]> Sites = new()
     {
         ["steam"] = new[] { "steampowered.com", "steamcommunity.com" }, ["epic"] = new[] { "epicgames.com" }, ["gog"] = new[] { "gog.com" },
+        ["steamchat"] = new[] { "steamcommunity.com", "login.steampowered.com" },
         ["microsoft"] = new[] { "microsoft.com", "live.com", "microsoftonline.com" }, ["xbox"] = new[] { "xbox.com", "microsoft.com", "live.com", "microsoftonline.com" }
     };
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
@@ -27,6 +28,7 @@ public partial class MainWindow
         var home = store switch
         {
             "steam" => "https://store.steampowered.com/" + (id == "" ? "" : $"app/{id}/"),
+            "steamchat" => "https://steamcommunity.com/chat/",
             "gog" => "https://www.gog.com/en/" + (id == "" ? "" : "game/" + id),
             "microsoft" => "https://apps.microsoft.com/" + (id == "" ? "" : $"detail/{id}") + $"?hl=en-US&gl={Shop.Country}",
             "xbox" => "https://www.xbox.com/en-US/games/" + (id == "" ? "browse" : $"store/game/{id}"),
@@ -45,9 +47,9 @@ public partial class MainWindow
             var core = site.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false; core.Settings.IsStatusBarEnabled = false;
             core.NavigationStarting += (_, e) => { if (!Ours(e.Uri)) { e.Cancel = true; OpenOutside(e.Uri); } };
-            core.NewWindowRequested += (_, e) => { e.Handled = true; if (Ours(e.Uri)) core.Navigate(e.Uri); else OpenOutside(e.Uri); };
+            core.NewWindowRequested += (_, e) => { e.Handled = true; if (Ours(e.Uri) && store != "steamchat") core.Navigate(e.Uri); else OpenOutside(e.Uri); };
             core.LaunchingExternalUriScheme += (_, e) => { e.Cancel = true; OpenOutside(e.Uri); };
-            core.NavigationCompleted += (_, e) => { if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Toast("The store didn't load. Check your connection", true); };
+            core.NavigationCompleted += (_, e) => { if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Toast((store == "steamchat" ? "Steam Chat" : "The store") + " didn't load. Check your connection", true); };
             site.KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Send(new { type = "siteClosed" }); } };
             core.Navigate(home);
         }

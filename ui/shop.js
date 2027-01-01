@@ -77,6 +77,6 @@ function shopView() {
 }
 // The stores' websites are a separate window layer, so one only shows while its frame is the top panel
 function syncSite() {
-  const want = layers.at(-1)?.shop && SH.view === 'site' ? SH.store + ':' + SH.site : ''; if (want === siteOn) return;
-  siteOn = want; send('site', want ? { store: SH.store, id: SH.site } : { store: '', id: '' });
+  const want = layers.at(-1)?.shop && SH.view === 'site' ? SH.store + ':' + SH.site : layers.at(-1)?.steamChat ? 'steamchat:' : ''; if (want === siteOn) return;
+  siteOn = want; send('site', want === 'steamchat:' ? { store: 'steamchat', id: '' } : want ? { store: SH.store, id: SH.site } : { store: '', id: '' });
 }

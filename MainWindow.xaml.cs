@@ -58,14 +58,14 @@ public partial class MainWindow : Window
         _listener = new Listener((bpm, ago) => Dispatcher.InvokeAsync(() => Send(new { type = "beat", bpm, ago })));
         _friends = NewFriends();
         Browsing();
-        _discord.Start(_store.DiscordApp);
+        _discord.Start(_store.DiscordApp); StartChatii();
         SourceInitialized += (_, _) =>
         {
             var me = new System.Windows.Interop.WindowInteropHelper(this).Handle; System.Windows.Interop.HwndSource.FromHwnd(me)!.AddHook((IntPtr h, int what, IntPtr a, IntPtr b, ref bool done) => { if (what == 0x312 && a == 77) { done = true; _ = Screenshot(); } if (what == 0x312 && a == 78) { done = true; OpenGameMenu(); } return IntPtr.Zero; });
             _keyTaken = !Gallery.RegisterHotKey(me, 77, 0x4001, 0xC0); // Alt + `, everywhere in Windows, once per press
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(async () => { await Task.Delay(700); await PlaceWindows(); if (_env != null) SendDisplays(); });
-        Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); };
+        Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); PartyEnd(); _ctOver?.Close(); _ct.Dispose(); };
         if (_store.Settings["fullscreen"]?.GetValue<bool>() == true) SetFullscreen(true);
         Loaded += async (_, _) =>
         {
@@ -82,7 +82,7 @@ public partial class MainWindow : Window
 
     async Task StartWeb()
     {
-        var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+        var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows");
         _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Dir, "webview"), options);
         await Prepare(Web, "main"); Web.Focus();
     }
@@ -98,7 +98,8 @@ public partial class MainWindow : Window
         core.AddWebResourceRequestedFilter(Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += Serve;
         core.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin);
-        core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.NewWindowRequested += (_, e) => { if (role == "main") _ = CtNewWindow(e); else e.Handled = true; };
+        core.PermissionRequested += (_, e) => { if (role == "main" && e.Uri.StartsWith(Origin) && e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera) e.State = CoreWebView2PermissionState.Allow; }; // only asked for when a Chatii call starts
         core.WebMessageReceived += (_, e) =>
         {
             var message = JsonNode.Parse(e.WebMessageAsJson)!.AsObject();
@@ -156,7 +157,8 @@ public partial class MainWindow : Window
                 else if (OpenWindows.Picture((nint)shown) is { } shot) { e.Response = _env!.CreateWebResourceResponse(new MemoryStream(shot), 200, "OK", "Content-Type: image/jpeg\nCache-Control: no-store"); return; }
             }
             else if (parts[0] == "browser" && int.TryParse(parts[^1], out var nth) && nth >= 0 && nth < _browsers.Count) file = Icons.Png(_browsers[nth].Exe);
-            else if (parts[0] == "photo" && parts.Length == 3 && Gallery.Find(Uri.UnescapeDataString(parts[2])) is { } photo) { if (parts[1] == "full") file = photo; else { _ = SendThumb(e, photo); return; } }
+            else if (parts[0] == "photo" && parts.Length == 3 && Gallery.Find(Uri.UnescapeDataString(parts[2])) is { } photo) { if (parts[1] == "full") { ServeFile(e, photo); return; } else { _ = SendThumb(e, photo); return; } }
+            else if (parts[0] == "chatii") { if (CtServe(e, parts)) return; }
             else if (parts[0] == "widget" && parts.Length == 2) file = WidgetFile(Uri.UnescapeDataString(parts[1]));
             else if (parts[0] == "music" && parts.Length == 2) file = SongFile(Uri.UnescapeDataString(parts[1]));
             else
@@ -236,7 +238,7 @@ public partial class MainWindow : Window
             case "setting":
                 _store.Settings[S("key")] = m["value"]?.DeepClone();
                 if (S("key") == "fullscreen") SetFullscreen(m["value"]!.GetValue<bool>());
-                SaveAndSend();
+                SaveAndSend(); if (S("key") is "dnd" or "ctInvisible") _ = CtHere(true);
                 break;
             case "addGame": await AddGame(); break;
             case "removeGame":
@@ -313,6 +315,7 @@ public partial class MainWindow : Window
             case "openRetro": Process.Start(new ProcessStartInfo("https://retroachievements.org/controlpanel.php") { UseShellExecute = true }); break;
             case "friends": await Friends(S("op"), S("id"), S("text")); break;
             case "discord": await Discord(S("op"), S("id")); break;
+            case "chatii": await CtDo(S("op"), m); break;
             case "player":
                 if (S("what") == "seek")
                 {
@@ -761,7 +764,7 @@ public partial class MainWindow : Window
     }
 
     string? NameFor(string? exe) => exe == null ? null : _games.Values.FirstOrDefault(g => g.Installed && g.Rom == null && (g.Target.Equals(exe, StringComparison.OrdinalIgnoreCase) || g.Folders?.Any(f => exe.StartsWith(f.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) == true))?.Name;
-    void SendPhotos() { var all = Gallery.List(); if (_store.PhotoFavs.RemoveAll(f => all.All(p => p.File != f)) > 0) _store.Save(); Send(new { type = "photos", keyTaken = _keyTaken, list = all.Select(p => new { p.Name, p.File, p.When, v = p.Version.ToString(), fav = _store.PhotoFavs.Contains(p.File) }) }); }
+    void SendPhotos() { var all = Gallery.List(); if (_store.PhotoFavs.RemoveAll(f => all.All(p => p.File != f)) > 0) _store.Save(); Send(new { type = "photos", keyTaken = _keyTaken, list = all.Select(p => new { p.Name, p.File, p.When, v = p.Version.ToString(), video = Gallery.IsVideo(p.File), fav = _store.PhotoFavs.Contains(p.File) }) }); }
 
     // ---------- the calendar ----------
     readonly System.Windows.Threading.DispatcherTimer _reminders = new() { Interval = TimeSpan.FromSeconds(10) };
@@ -837,9 +840,9 @@ public partial class MainWindow : Window
             case "copy": try { Gallery.Copy(full); Toast("Copied"); } catch (System.Runtime.InteropServices.COMException) { Toast("Windows couldn't copy that. Try again", true); } return;
             case "fav": if (!_store.PhotoFavs.Remove(name)) _store.PhotoFavs.Add(name); _store.Save(); break;
             case "delete": Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(full, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); Toast("Moved to the Recycle Bin"); break;
-            case "rename": { var now = Path.GetFileName(Gallery.Rename(full, m["to"]?.ToString() ?? "")); var i = _store.PhotoFavs.IndexOf(name); if (i >= 0) { _store.PhotoFavs[i] = now; _store.Save(); } Send(new { type = "photoRenamed", from = name, to = now }); break; }
+            case "rename": { var now = Path.GetFileName(Gallery.Rename(full, m["to"]?.ToString() ?? "")); var i = _store.PhotoFavs.IndexOf(name); if (i >= 0) { _store.PhotoFavs[i] = now; _store.Save(); } CtRenamed(name, now); Send(new { type = "photoRenamed", from = name, to = now }); break; }
             case "save":
-                var d = new SaveFileDialog { Title = "Save picture", Filter = "PNG picture|*.png", DefaultExt = ".png", FileName = name };
+                var d = new SaveFileDialog { Title = "Save picture", Filter = $"This kind of file|*{Path.GetExtension(name)}", DefaultExt = Path.GetExtension(name), FileName = name };
                 if (d.ShowDialog(this) == true) { if (!d.FileName.Equals(full, StringComparison.OrdinalIgnoreCase)) await Task.Run(() => File.Copy(full, d.FileName, true)); Toast("Picture saved"); } return;
             case "art":
                 var id = m["game"]?.ToString() ?? ""; if (!_games.TryGetValue(id, out var g)) return; var meta = _store.Meta(id); var banner = m["kind"]?.ToString() == "banner"; var old = banner ? meta.Banner : meta.Art; var copy = await Task.Run(() => CopyArt(full));
@@ -1165,13 +1168,13 @@ public partial class MainWindow : Window
 
     void GameOn(string id, Process? own)
     {
-        _on[id] = (_on.TryGetValue(id, out var was) ? was.Since : DateTime.UtcNow, own); if (_comboWatch.IsEnabled) return;
+        _on[id] = (_on.TryGetValue(id, out var was) ? was.Since : DateTime.UtcNow, own); _ = CtHere(); if (_comboWatch.IsEnabled) return;
         Gallery.RegisterHotKey(Me, 78, 0x4002, 0xC0); // Ctrl + `, only while a game is running
         if (_combo == default) _comboWatch.Tick += (_, _) => WatchCombo(); _combo = DateTime.MaxValue; _comboWatch.Start();
     }
     void GameOver(string id)
     {
-        if (!_on.Remove(id, out var x)) return; if (_on.Count == 0) { _comboWatch.Stop(); Gallery.UnregisterHotKey(Me, 78); _menu?.Close(); }
+        if (!_on.Remove(id, out var x)) return; _ = CtHere(); if (_on.Count == 0) { _comboWatch.Stop(); Gallery.UnregisterHotKey(Me, 78); _menu?.Close(); }
         if (_games.TryGetValue(id, out var g)) _ = BackUp(g, x.Since.AddSeconds(-2));
     }
     void WatchCombo()
@@ -1190,15 +1193,20 @@ public partial class MainWindow : Window
 
     void OpenGameMenu(bool stuck = false)
     {
-        if (_menu != null) { _menu.Leave("resume"); return; } var (window, pid, exe) = Gallery.FrontProgram(); if (GameIn(pid, exe) is not { } id || !_games.TryGetValue(id, out var g)) return;
+        if (_menu != null) { _menu.Leave("resume"); return; } var (window, pid, exe) = Gallery.FrontProgram();
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("WINII_FRONT") != null && _on.Values.FirstOrDefault().Own is { HasExited: false } only) { only.Refresh(); (window, pid) = (only.MainWindowHandle, only.Id); } // for tests, when something else holds the front
+#endif
+        if (GameIn(pid, exe) is not { } id || !_games.TryGetValue(id, out var g)) return;
         ShowGameMenu(id, g, window, pid, stuck);
     }
     void ShowGameMenu(string id, Game g, IntPtr window, int pid, bool stuck)
     {
         var min = (int)(DateTime.UtcNow - _on[id].Since).TotalMinutes; var info = min < 1 ? "Just started" : min < 60 ? $"Playing for {min} {(min == 1 ? "minute" : "minutes")}" : $"Playing for {min / 60} hr {min % 60} min";
-        foreach (var b in Pads.Batteries().Where(b => b.Kind == "battery")) info += " · " + Pads.Words(b.Kind, b.Level).Replace("Battery", "Controller battery"); var menu = _menu = new GameMenu(window, g.Name, info, stuck); menu.Closed += (_, _) => { if (_menu == menu) _menu = null; };
+        foreach (var b in Pads.Batteries().Where(b => b.Kind == "battery")) info += " · " + Pads.Words(b.Kind, b.Level).Replace("Battery", "Controller battery"); var menu = _menu = new GameMenu(window, g.Name, info, stuck, CtMenu(g)); menu.Closed += (_, _) => { if (_menu == menu) _menu = null; };
         menu.Picked += async what =>
         {
+            if (what.StartsWith("ct:")) { _ctOver1 = (window, id); CtSend(new { type = "ctPick", id = what[3..], game = id }); }
             if (what == "shot") { await Task.Delay(400); await Screenshot(); }
             if (what == "quit") { OpenWindows.Close(window); for (var i = 0; i < 32 && OpenWindows.Alive(pid); i++) await Task.Delay(250); if (OpenWindows.Alive(pid) && _on.ContainsKey(id) && _menu == null) ShowGameMenu(id, g, window, pid, true); }
             if (what == "force") try { using var p = Process.GetProcessById(pid); if (GameIn(pid, OpenWindows.ExeOf(pid)) == id) p.Kill(); } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { Toast($"{g.Name} couldn't be closed", true); }
@@ -1610,13 +1618,13 @@ public partial class MainWindow : Window
         })
     });
 
-    void Launch(string id)
+    void Launch(string id, params string[] more)
     {
         if (!_games.TryGetValue(id, out var g) || !g.Installed) return;
         try
         {
             if (g.Rom != null && _played.Add(id)) _ = Remember(g); // so anything earned from here on counts as new
-            var p = Process.Start(g.StartInfo());
+            var how = g.StartInfo(); for (var i = 0; i < more.Length; i++) how.ArgumentList.Insert(i, more[i]); var p = Process.Start(how);
             var meta = _store.Meta(id);
             meta.Count++; meta.Last = DateTimeOffset.Now.ToUnixTimeMilliseconds();
             SaveAndSend();

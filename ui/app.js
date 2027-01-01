@@ -8,7 +8,7 @@ function h(tag, props = {}, ...kids) {
   for (const [k, v] of Object.entries(props)) {
     if (k === 'style') e.style.cssText = v; else if (k === 'data') Object.assign(e.dataset, v); else if (k in e) e[k] = v; else e.setAttribute(k, v);
   }
-  e.append(...kids.flat().filter(k => k != null && k !== false));
+  e.append(...kids.flat(9).filter(k => k != null && k !== false));
   return e;
 }
 
@@ -279,7 +279,7 @@ function move(dir) {
   if (dir === 'up' && !layers.length && (view === 'plaza' || focused()?.matches('.tab'))) return device === 'pad' ? setIcons() : setDock(true, true); // controllers open the taskbar with the right stick, and this goes to the icons beside the clock
   if (layers.length && pickInView(dir)) return;
   if (!layers.length && view === 'plaza') { const n = plazaGames().length, to = plazaSel + (dir === 'left' ? -1 : dir === 'right' ? 1 : 0); if (to !== plazaSel && to >= 0 && to < n) { plazaSel = to; Sound.play('move', to); describe(); } return; }
-  if ((layers.at(-1)?.maker || layers.at(-1)?.widget) && nudge(dir)) return;
+  if ((layers.at(-1)?.maker || layers.at(-1)?.widget || layers.at(-1)?.sliders) && nudge(dir)) return;
   if (focused()?.matches('.bgseek') && (dir === 'left' || dir === 'right')) { Sound.seek(Sound.place() + (dir === 'right' ? 5 : -5)); return paintSongs(); }
   if (focused()?.matches('.pseek') && (dir === 'left' || dir === 'right')) return seekBy(dir === 'right' ? 5 : -5);
   const next = nearest(dir); if (next) return setFocus(next); if (dir === 'up' && !layers.length && device === 'pad') return setIcons();
@@ -361,7 +361,7 @@ function pollPads() {
   if (okDown && down.ok && now - okDown > 400) startDrag({ id: cur });
   if (!down.ok) { if (drag && !drag.mouse) drop(); else if (okDown && active) act('ok'); okDown = 0; }
   for (const a in held) if (!down[a]) delete held[a];
-  const name = pads.map(p => p.index + p.id).join('|'); if (name !== padName) { padName = name; showPads(); send('gamepads'); }
+  const name = pads.map(p => p.index + p.id).join('|'); if (name !== padName && !early) { padName = name; showPads(); send('gamepads'); }
 }
 setInterval(pollPads, 16);
 // The part of the open menu that scrolls: the one around what's picked, or else the first
@@ -572,8 +572,8 @@ function drawLayer() {
   if (top) {
     // Spotify's menus open over its page, which stays visible but can't be used until they close
     const below = top.page ? null : layers.findLast(l => l.page), page = below?.render(); if (page) { page.inert = true; page.classList.add('under'); page.querySelectorAll('[data-f]').forEach(e => e.removeAttribute('data-f')); }
-    o.replaceChildren(...[page, top.render()].filter(Boolean)); if (page) page.querySelector('.scroll').scrollTop = below.at || 0;
-    const s = o.lastElementChild.querySelector('.scroll'); if (s && top.drawn) { s.scrollTop = top.at || 0; o.lastElementChild.style.animation = 'none'; } top.drawn = true; o.shown = top; focusKey(top.focus);
+    o.replaceChildren(...[page, top.render()].filter(Boolean)); const was = page?.querySelector('.scroll'); if (was) was.scrollTop = below.at || 0;
+    const s = o.lastElementChild.querySelector('.scroll'); if (top.drawn) { if (s) s.scrollTop = top.at || 0; o.lastElementChild.style.animation = 'none'; } top.drawn = true; o.shown = top; focusKey(top.focus);
   }
   else { o.shown = null; o.replaceChildren(); focusKey(cur); }
   syncSite(); hints(); watchWindows();
@@ -632,7 +632,7 @@ function dockMouse(y) {
   else if (open && y > d.getBoundingClientRect().bottom + 30) { if (!dockTimer) dockTimer = setTimeout(() => setDock(false), 250); }
   else { clearTimeout(dockTimer); dockTimer = 0; }
 }
-const DOCK = { gallery: () => openGallery(), shop: () => openShop(), emulators: () => openManage(), music: () => openSpotify(), discord: () => openDiscord(), internet: () => openBrowser(), calendar: () => openCalendar(), weather: () => openWeather(), notes: () => openPads(), files: () => { setDock(false); send('openApp', { name: 'files' }); }, power: () => openPower() };
+const DOCK = { gallery: () => openGallery(), shop: () => openShop(), emulators: () => openManage(), music: () => openSpotify(), discord: () => openTalk(), internet: () => openBrowser(), calendar: () => openCalendar(), weather: () => openWeather(), notes: () => openPads(), files: () => { setDock(false); send('openApp', { name: 'files' }); }, power: () => openPower() };
 let dockDrag = null, dockDropped = -999; const dockButtons = () => [...$('#dock').children];
 for (const b of dockButtons()) b.onclick = () => { if (performance.now() - dockDropped > 200) DOCK[b.dataset.d](); };
 function orderDock() { const l = S.settings.dock; if (dockDrag || !Array.isArray(l)) return; const all = dockButtons(), at = b => { const i = l.indexOf(b.dataset.d); return i >= 0 ? i : b.dataset.d === 'gallery' ? l.indexOf('music') + .5 : b.dataset.d === 'files' ? l.indexOf('power') - .5 : b.dataset.d === 'emulators' ? l.indexOf('shop') + .5 : { notes: 1, calendar: 1, weather: 1 }[b.dataset.d] ? (l.includes('gallery') ? l.indexOf('gallery') : l.indexOf('music') + .5) + { notes: .1, calendar: .2, weather: .3 }[b.dataset.d] : 99; }, now = [...all].sort((a, b) => at(a) - at(b)); if (now.some((b, i) => b !== all[i])) $('#dock').append(...now); }
@@ -1005,8 +1005,9 @@ function clock() { $('#clock').textContent = new Date().toLocaleTimeString([], {
 function placeClock() { const c = $('#clock'), s = $('#status').style; s.setProperty('--cx', innerWidth / 2 - c.offsetLeft - c.offsetWidth / 2 + 'px'); s.setProperty('--cw', c.offsetWidth + parseFloat(getComputedStyle(c).marginLeft) + parseFloat(getComputedStyle($('#status')).columnGap) + 'px'); }
 Sound.onTrackError(f => toast(`Winii couldn't play ${f}`, true));
 clock(); setInterval(clock, 1000);
-host?.addEventListener('message', e => onMessage(e.data));
-addEventListener('load', () => { Plaza.run(true); render(); send('ready'); }); // once every script is in
+let early = []; // anything that arrives before every script is in waits
+host?.addEventListener('message', e => { if (early) early.push(e.data); else onMessage(e.data); });
+addEventListener('load', () => { Plaza.run(true); render(); const was = early; early = null; was.forEach(onMessage); send('ready'); }); // once every script is in
 
 $('#find input').addEventListener('input', e => { idle = false; cur = 'find'; search(e.target.value); });
 $('#tabs').addEventListener('scroll', tabEdges); addEventListener('resize', () => { tabEdges(); placeClock(); });

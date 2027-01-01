@@ -9,7 +9,7 @@ function drawTop() {
 }
 $('#bell').onclick = () => openNotes(); $('#dl').onclick = () => openDownloads(); $('#gear').onclick = () => { setDock(false); openSettings(); };
 
-const NOTE_ICON = { achievement: '★', download: '↓', message: '✉', missed: '☎', event: '◷', update: '↑' };
+const NOTE_ICON = { achievement: '★', download: '↓', message: '✉', chatii: '✉', missed: '☎', event: '◷', update: '↑' };
 function ago(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} hr ago` : new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }); }
 const noteFace = n => [h('i', { className: 'nicon ' + n.kind }, n.kind === 'battery' ? batteryIcon('battery', 1) : NOTE_ICON[n.kind] || '!'), h('span', { className: 'who' }, n.title, h('small', {}, n.text))];
 function openNotes() {
@@ -27,6 +27,7 @@ function openNote(n) {
   if (n.kind === 'battery') return openGamepads();
   if (n.kind === 'update' && n.target === 'winii') { openSettings(); if (S.me.latest) { layers.at(-1).focus = 'wupdate'; drawLayer(); } return; }
   if (n.kind === 'update' && n.target === 'programs') return openManage();
+  if (n.kind === 'chatii') { if (n.target === 'friends' || !ctRoom(n.target)) return openChatii(); return ctOpenRoom(n.target); }
   if (n.kind === 'message' || n.kind === 'missed') { const name = n.kind === 'message' ? n.title : n.text; return openChat((FR.list || []).find(f => f.id === n.target) || { id: n.target, name, picture: '' }); }
   if (!byId(n.target)) return toast('That app isn\'t in Winii anymore');
   openGame(n.target); if (n.kind === 'achievement') openAchievements(n.target);

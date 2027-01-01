@@ -12,7 +12,7 @@ namespace Winii;
 
 public record Photo(string Name, string File, long When, long Version);
 
-/// <summary>Screenshots, all PNG files in one folder of the user's own.</summary>
+/// <summary>Screenshots, plus pictures and videos from Chatii, in one folder of the user's own.</summary>
 public static class Gallery
 {
     public static readonly string Dir =
@@ -74,30 +74,46 @@ public static class Gallery
     }
 
     static string Clean(string name) { var n = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c < 32 ? ' ' : c)).Trim(' ', '.'); while (n.Contains("  ")) n = n.Replace("  ", " "); return n == "" ? "Screenshot" : n[..Math.Min(80, n.Length)].Trim(); }
-    static string Free(string name) { var file = Path.Combine(Dir, name + ".png"); for (var i = 2; File.Exists(file); i++) file = Path.Combine(Dir, $"{name} ({i}).png"); return file; }
+    static string Free(string name, string type = ".png") { var file = Path.Combine(Dir, name + type); for (var i = 2; File.Exists(file); i++) file = Path.Combine(Dir, $"{name} ({i}){type}"); return file; }
 
-    public static List<Photo> List() => !Directory.Exists(Dir) ? new() : new DirectoryInfo(Dir).EnumerateFiles("*.png").Select(f => new Photo(Path.GetFileNameWithoutExtension(f.Name), f.Name, new DateTimeOffset(f.CreationTimeUtc < f.LastWriteTimeUtc ? f.CreationTimeUtc : f.LastWriteTimeUtc).ToUnixTimeMilliseconds(), f.LastWriteTimeUtc.Ticks)).OrderByDescending(p => p.When).ToList();
+    public static readonly string[] Videos = { ".mp4", ".webm", ".mov" }, Types = new[] { ".png", ".jpg", ".jpeg", ".gif", ".webp" }.Concat(Videos).ToArray();
+    static string TypeOf(string file) => Path.GetExtension(file).ToLowerInvariant();
+    public static bool IsVideo(string file) => Videos.Contains(TypeOf(file));
+    /// <summary>Saves something new under a free name, and gives the name it got.</summary>
+    public static string Add(string name, string type, byte[] data) { Directory.CreateDirectory(Dir); var full = Free(Clean(name), type); File.WriteAllBytes(full, data); return Path.GetFileName(full); }
 
-    /// <summary>Only ever a PNG directly inside the gallery's own folder.</summary>
-    public static string? Find(string file) => file == Path.GetFileName(file) && file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && Path.Combine(Dir, file) is var full && File.Exists(full) ? full : null;
+    public static List<Photo> List() => !Directory.Exists(Dir) ? new() : new DirectoryInfo(Dir).EnumerateFiles().Where(f => Types.Contains(f.Extension.ToLowerInvariant())).Select(f => new Photo(Path.GetFileNameWithoutExtension(f.Name), f.Name, new DateTimeOffset(f.CreationTimeUtc < f.LastWriteTimeUtc ? f.CreationTimeUtc : f.LastWriteTimeUtc).ToUnixTimeMilliseconds(), f.LastWriteTimeUtc.Ticks)).OrderByDescending(p => p.When).ToList();
+
+    /// <summary>Only ever a picture or video directly inside the gallery's own folder.</summary>
+    public static string? Find(string file) => file == Path.GetFileName(file) && Types.Contains(TypeOf(file)) && Path.Combine(Dir, file) is var full && File.Exists(full) ? full : null;
 
     public static string Rename(string full, string name)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new Exception("Give the picture a name first"); var clean = Clean(name); if (clean == Path.GetFileNameWithoutExtension(full)) return full;
-        var to = clean.Equals(Path.GetFileNameWithoutExtension(full), StringComparison.OrdinalIgnoreCase) ? Path.Combine(Dir, clean + ".png") : Free(clean); File.Move(full, to); return to;
+        var to = clean.Equals(Path.GetFileNameWithoutExtension(full), StringComparison.OrdinalIgnoreCase) ? Path.Combine(Dir, clean + Path.GetExtension(full)) : Free(clean, Path.GetExtension(full)); File.Move(full, to); return to;
     }
 
     /// <summary>A small copy for the gallery's grid, made once and kept with Winii's other data.</summary>
     public static byte[] Thumb(string full)
     {
         var key = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(full + File.GetLastWriteTimeUtc(full).Ticks)))[..20]; var dir = Path.Combine(Store.Dir, "thumbs"); var small = Path.Combine(dir, key + ".jpg"); if (File.Exists(small)) return File.ReadAllBytes(small);
-        var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 640; b.UriSource = new Uri(full); b.EndInit(); b.Freeze();
+        BitmapSource b;
+        if (IsVideo(full)) b = Still(full);
+        else { var p = new BitmapImage(); p.BeginInit(); p.CacheOption = BitmapCacheOption.OnLoad; p.DecodePixelWidth = 640; p.UriSource = new Uri(full); p.EndInit(); p.Freeze(); b = p; }
         var e = new JpegBitmapEncoder { QualityLevel = 84 }; e.Frames.Add(BitmapFrame.Create(b)); using var m = new MemoryStream(); e.Save(m); Directory.CreateDirectory(dir); var bytes = m.ToArray(); try { File.WriteAllBytes(small, bytes); } catch (IOException) { } return bytes;
+    }
+
+    /// <summary>A video's picture, made by Windows.</summary>
+    static BitmapSource Still(string full)
+    {
+        var f = Windows.Storage.StorageFile.GetFileFromPathAsync(full).AsTask().GetAwaiter().GetResult(); using var t = f.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.SingleItem, 640).AsTask().GetAwaiter().GetResult() ?? throw new IOException("No picture");
+        var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = t.AsStreamForRead(); b.EndInit(); b.Freeze(); return b;
     }
 
     /// <summary>Copies the picture itself, ready to paste into a chat or a document.</summary>
     public static void Copy(string full)
     {
+        if (IsVideo(full) || TypeOf(full) == ".gif") { Clipboard.SetFileDropList(new() { full }); return; } // as a file, so it still moves
         var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.UriSource = new Uri(full); b.EndInit();
         var d = new DataObject(); d.SetImage(b); d.SetData("PNG", new MemoryStream(File.ReadAllBytes(full))); Clipboard.SetDataObject(d, true);
     }

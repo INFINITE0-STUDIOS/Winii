@@ -39,7 +39,7 @@ public static class Transfer
     {
         var copy = Copy(store); var keys = new Dictionary<string, string>();
         foreach (var k in Accounts) { if (ArtSite.Unlock(Text(copy, k)) is { Length: > 0 } v) keys[k] = v; Set(copy, k, null); }
-        foreach (var k in Names) { if (Text(copy, k) is { Length: > 0 } v) keys[k] = v; Set(copy, k, null); }
+        foreach (var k in Names) { if (Text(copy, k) is { Length: > 0 } v) keys[k] = v; Set(copy, k, null); } copy.ChatiiRefresh = null;
         var saves = copy.Settings["saveFolder"]?.GetValue<string>(); foreach (var k in Here) copy.Settings.Remove(k); copy.Notes.Clear();
         var info = new Info { Made = DateTime.Now, Home = at.Home, App = at.App, Locked = password != "" && keys.Count > 0 };
         foreach (var g in games.Where(g => g.Rom != null)) if (copy.Systems.Find(s => g.Group == "sys:" + s.Id) is { } sys) info.Roms[g.Id] = Path.GetRelativePath(sys.Folder, g.Rom!);
@@ -47,7 +47,7 @@ public static class Transfer
         {
             var all = new List<(string File, string As)>(); void Add(string dir, string into, bool deep, params string[] types) { foreach (var f in Files(dir, deep, types)) all.Add((f, into + "/" + Path.GetRelativePath(dir, f).Replace('\\', '/'))); }
             Add(Path.Combine(at.Data, "art"), "art", false, Pictures); Add(Path.Combine(at.Data, "widgets"), "widgets", false, Pictures); info.Art = all.Count;
-            Add(at.Gallery, "gallery", false, ".png"); Add(at.Notes, "notes", false, ".md"); Add(at.Music, "music", false, Songs); if (saves != null) Add(saves, "saves", true); all.RemoveAll(x => Path.GetFullPath(x.File).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase));
+            Add(at.Gallery, "gallery", false, Gallery.Types); Add(at.Notes, "notes", false, ".md"); Add(at.Music, "music", false, Songs); if (saves != null) Add(saves, "saves", true); all.RemoveAll(x => Path.GetFullPath(x.File).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase));
             info.Shots = all.Count(x => x.As.StartsWith("gallery/")); info.Notes = all.Count(x => x.As.StartsWith("notes/")); info.Songs = all.Count(x => x.As.StartsWith("music/")); info.Saves = all.Count(x => x.As.StartsWith("saves/") && x.As.EndsWith("/winii.json"));
             var sizes = all.Select(x => { try { return new FileInfo(x.File).Length; } catch (IOException) { return 0; } }).ToList(); long total = Math.Max(1, sizes.Sum()), done = 0;
             if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(file))!) is var drive && drive.IsReady && drive.AvailableFreeSpace < total + 20_000_000) throw new Exception("There isn't enough room there for the transfer file");
@@ -125,7 +125,7 @@ public static class Transfer
         foreach (var e in zip.Entries)
         {
             done += e.Length; tell((int)(done * 100 / total)); var cut = e.FullName.IndexOf('/'); if (cut < 0 || e.Name == "") continue; var kind = e.FullName[..cut]; var name = e.FullName[(cut + 1)..].Replace('/', '\\'); var type = Path.GetExtension(name).ToLowerInvariant();
-            var (dir, fine) = kind switch { "art" => (Path.Combine(at.Data, "art"), Pictures.Contains(type)), "widgets" => (Path.Combine(at.Data, "widgets"), Pictures.Contains(type)), "gallery" => (at.Gallery, type == ".png"), "notes" => (at.Notes, type == ".md"), "music" => (at.Music, Songs.Contains(type)), "saves" => (saves, true), _ => ("", false) };
+            var (dir, fine) = kind switch { "art" => (Path.Combine(at.Data, "art"), Pictures.Contains(type)), "widgets" => (Path.Combine(at.Data, "widgets"), Pictures.Contains(type)), "gallery" => (at.Gallery, Gallery.Types.Contains(type)), "notes" => (at.Notes, type == ".md"), "music" => (at.Music, Songs.Contains(type)), "saves" => (saves, true), _ => ("", false) };
             if (!fine || kind != "saves" && name != Path.GetFileName(name)) continue; var full = Path.GetFullPath(Path.Combine(dir, name)); if (!full.StartsWith(Path.GetFullPath(dir).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || name.Contains(':')) continue; // never outside its own folder
             Directory.CreateDirectory(Path.GetDirectoryName(full)!); if (kind is "art" or "widgets" or "saves" && File.Exists(full)) continue; gotSaves |= kind == "saves"; var part = full + ".part";
             try

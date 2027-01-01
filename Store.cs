@@ -54,6 +54,7 @@ public class Store
     public string? DiscordRefresh { get; set; } // encrypted
     public string? DiscordFriends { get; set; } // approval for friends and texting, encrypted
     public string? SteamKey { get; set; } // encrypted
+    public string? ChatiiRefresh { get; set; } // keeps Chatii signed in, encrypted. It only works on one computer, so it isn't transferred
     public string? SpotifyApp { get; set; }
     public string? SpotifyRefresh { get; set; } // encrypted
     public List<Widget> Widgets { get; set; } = new();

@@ -38,6 +38,14 @@ Winii isn't code signed, so Windows may show a "Windows protected your PC" messa
 - Look up retro games, their emulators and fan-made PC versions. Winii doesn't offer game downloads for these
 - Install emulators and PC versions from their official pages, and keep them updated
 
+**Chatii**
+- Chat with friends who also use Winii: messages, drawings, pictures, videos and view-once pictures, one on one or in groups
+- Voice and video calls, with an overlay that shows who's talking while you play
+- Play retro games together over the internet through RetroArch, when you both have the same game
+- Profile pictures and banners you can crop, and a status that shows what you're playing. Turn on Invisible to hide both
+- Blocking and reporting
+- Discord and Steam Chat are behind the same taskbar icon
+
 **Everything else**
 - A plaza of critters, with a real day and night, the real moon phase and decorations for holidays and your birthday
 - Themes you can make and share, your own music and a screensaver
@@ -69,6 +77,8 @@ Winii is a Windows program written in C# (.NET 8, WPF). What you see is a web pa
 | `Spotify.cs`, `DiscordLink.cs`, `DiscordFriends.cs` | Connected services |
 | `SelfUpdate.cs` | New versions of Winii, from this repo's releases |
 | `Transfer.cs` | Moving to another PC |
+| `Chatii.cs`, `MainWindow.Chatii.cs`, `ui/chatii.js`, `ui/calls.js` | Chatii: chat, calls and playing together |
+| `chatii/` | Chatii's server side: the database setup and the function for joining |
 | `ui/` | The whole interface |
 
 ### Updates
@@ -77,7 +87,9 @@ Winii checks this repo's latest release when it opens and every six hours after 
 
 ### Your data
 
-Winii has no account or server of its own. It goes online for things like art, stores, weather, updates and the services you connect. Keys and sign-ins are encrypted by Windows for your user account. Uninstalling leaves your `data` and `music` folders in place, so delete those yourself if you don't want them.
+You don't need an account to use Winii. It goes online for things like art, stores, weather, updates and the services you connect. Keys and sign-ins are encrypted by Windows for your user account. Uninstalling leaves your `data` and `music` folders in place, so delete those yourself if you don't want them.
+
+Chatii is optional and the only part with an account: a username and password, no email. Its server, hosted by [Supabase](https://supabase.com), keeps your profile, friends, groups, messages and drawings. They aren't end-to-end encrypted. Pictures and videos are deleted from it once everyone in the chat has received them, and reports include the last messages that person sent you. Calls and games go straight between players' PCs, so the people you call or play with could see your IP address. While you're signed in, friends can see when you're online and which game you opened in Winii, unless you choose Invisible. Games you've hidden are never shown.
 
 ## Building it yourself
 

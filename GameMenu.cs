@@ -27,22 +27,22 @@ public sealed class GameMenu : Window
     public static Look Colors = new("#17455f", "#ffffff", "#b9d3e0", "#4a8dff", "#ff6eb4", "#66a3ff", "#0b2233");
 
     readonly StackPanel _list = new(); readonly TextBlock _title = new(), _note = new(); readonly DispatcherTimer _pads = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(25) };
-    readonly List<(Border Box, Action Do, Action<int>? Side)> _items = new(); readonly IntPtr _game; readonly string _name, _info; int _at, _was = -1; DateTime _again; bool _leaving;
+    readonly List<(Border Box, Action Do, Action<int>? Side)> _items = new(); readonly IntPtr _game; readonly string _name, _info; readonly List<(string Name, string Id)> _chat; int _at, _was = -1; DateTime _again; bool _leaving;
     /// <summary>What was picked: resume, shot, quit or force.</summary>
     public event Action<string>? Picked;
 
     static Brush Paint(string c, double see = 1) { try { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c)) { Opacity = see }; b.Freeze(); return b; } catch (FormatException) { return Brushes.SteelBlue; } }
     static Color Of(string c) => (Paint(c) as SolidColorBrush)!.Color;
 
-    public GameMenu(IntPtr game, string name, string info, bool stuck = false)
+    public GameMenu(IntPtr game, string name, string info, bool stuck = false, List<(string Name, string Id)>? chat = null, bool ask = false)
     {
-        (_game, _name, _info) = (game, name, info); Title = "Winii Game Menu"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Paint("#000000", .55); Topmost = true; ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.Manual; FontFamily = new FontFamily("Bahnschrift, Segoe UI"); Cursor = Cursors.Arrow; Foreground = Paint(Colors.Ink);
+        (_game, _name, _info, _chat) = (game, name, info, chat ?? new()); Title = "Winii Game Menu"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Paint("#000000", .55); Topmost = true; ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.Manual; FontFamily = new FontFamily("Bahnschrift, Segoe UI"); Cursor = Cursors.Arrow; Foreground = Paint(Colors.Ink);
         _title.FontSize = 27; _title.FontWeight = FontWeights.Bold; _title.TextTrimming = TextTrimming.CharacterEllipsis; _note.FontSize = 15; _note.Foreground = Paint(Colors.Soft); _note.TextWrapping = TextWrapping.Wrap; _note.Margin = new Thickness(0, 4, 0, 14);
         var inside = new StackPanel { Children = { _title, _note, _list } };
         var card = new Border { Width = 430, Padding = new Thickness(28, 24, 28, 24), CornerRadius = new CornerRadius(30), Background = Paint(Colors.Panel), BorderBrush = Paint("#ffffff", .6), BorderThickness = new Thickness(1.5), Child = inside, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Effect = new DropShadowEffect { BlurRadius = 40, ShadowDepth = 8, Opacity = .5 } };
         Content = new Viewbox { Child = new Grid { Width = 1280, Height = 720, Children = { card } } }; // the same size on every display, like the rest of Winii
         PreviewKeyDown += Keys; _pads.Tick += (_, _) => Read(); Closed += (_, _) => _pads.Stop();
-        if (stuck) Ask($"{name} is still open", "It didn't close by itself. Closing it anyway loses anything you haven't saved.", "Keep waiting", "Close it anyway", "force"); else Main();
+        if (stuck) Ask($"{name} is still open", "It didn't close by itself. Closing it anyway loses anything you haven't saved.", "Keep waiting", "Close it anyway", "force"); else if (ask) Chat(name, info, () => Leave("resume")); else Main();
     }
 
     public void Open()
@@ -60,8 +60,10 @@ public sealed class GameMenu : Window
     {
         _title.Text = _name; _note.Text = _info; Clear(); Item("Resume", () => Leave("resume"));
         if (AudioDevices.Volume() is { } level) Slider(level);
+        if (_chat.Count > 0) Item("Chatii", () => Chat("Chatii", "Your game keeps running.", Main));
         Item("Take a screenshot", () => Leave("shot")); Item("Quit game", () => Ask($"Quit {_name}?", "Anything you haven't saved in the game will be lost.", "Keep playing", "Quit", "quit")); Pick(0);
     }
+    void Chat(string title, string note, Action back) { _title.Text = title; _note.Text = note; Clear(); foreach (var (name, id) in _chat) Item(name, () => Leave("ct:" + id)); Item("Back", back); Pick(0); }
     void Ask(string title, string note, string no, string yes, string what) { _title.Text = title; _note.Text = note; Clear(); Item(no, () => { if (what == "force") Leave("resume"); else Main(); }); Item(yes, () => Leave(what)); Pick(0); }
 
     void Clear() { _list.Children.Clear(); _items.Clear(); }
@@ -98,7 +100,7 @@ public sealed class GameMenu : Window
         var now = Pads.Held(); if (_was < 0) { _was = now; return; } var fresh = now & ~_was; _was = now; // whatever opened the menu doesn't count
         const int ways = Pads.Up | Pads.Down | Pads.Left | Pads.Right; if ((fresh & ways) != 0) _again = DateTime.UtcNow.AddMilliseconds(380); else if ((now & ways) != 0 && DateTime.UtcNow > _again) { fresh |= now & ways; _again = DateTime.UtcNow.AddMilliseconds(110); }
         if (_leaving) return; if ((fresh & Pads.Up) != 0) Pick(_at - 1); if ((fresh & Pads.Down) != 0) Pick(_at + 1); if ((fresh & Pads.Left) != 0) _items[_at].Side?.Invoke(-1); if ((fresh & Pads.Right) != 0) _items[_at].Side?.Invoke(1);
-        if ((fresh & Pads.B) != 0) Leave("resume"); else if ((fresh & Pads.A) != 0) _items[_at].Do();
+        if ((fresh & Pads.B) != 0) { if (_title.Text == "Chatii" && _chat.Count > 0) Main(); else Leave("resume"); } else if ((fresh & Pads.A) != 0) _items[_at].Do();
     }
 
     /// <summary>Closes once the buttons are let go, so the press that picked something doesn't reach the game too.</summary>
