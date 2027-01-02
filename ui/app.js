@@ -190,7 +190,7 @@ function describe() {
 // ---------- focus ----------
 const root = () => layers.length ? $('#overlay .select:has(.menu)') || $('#overlay') : $('#deck');
 const tiles = () => [...$('#grid').querySelectorAll('[data-f]')];
-const items = () => layers.length ? [...root().querySelectorAll('[data-f]')].filter(e => e.offsetParent) : [...tiles(), ...document.querySelectorAll('#tabs .tab'), $('#find')];
+const items = () => layers.length ? [...(document.fullscreenElement || root()).querySelectorAll('[data-f]')].filter(e => e.offsetParent) : [...tiles(), ...document.querySelectorAll('#tabs .tab'), $('#find')];
 const focused = () => root().querySelector('.focus');
 function setFocus(el, quiet) {
   if (!el) return;
@@ -369,7 +369,7 @@ setInterval(pollPads, 16);
 let stickAt = 0, stickMoved = false;
 function scroller() {
   const top = $('#overlay').lastElementChild, can = e => e.scrollHeight > e.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(e).overflowY); if (!top || $('#overlay').hidden) return null;
-  for (let e = focused(); e && e !== $('#overlay'); e = e.parentElement) if (can(e)) return e; return [top, ...top.querySelectorAll('.scroll,.menu,.msgs,textarea,[contenteditable],div')].find(can) || null;
+  for (let e = focused(); e && e !== $('#overlay'); e = e.parentElement) if (can(e)) return e; return [top, ...top.querySelectorAll('.scroll,.menu,textarea,[contenteditable],div')].find(can) || null;
 }
 function stickScroll(pads, now) {
   let y = 0; for (const p of pads) if (p.mapping === 'standard' && Math.abs(p.axes[3]) > .2 && Math.abs(p.axes[3]) > Math.abs(p.axes[2]) && Math.abs(p.axes[3]) > Math.abs(y)) y = p.axes[3];
@@ -580,7 +580,7 @@ function drawLayer() {
   syncSite(); hints(); watchWindows();
 }
 function closeMenu() { const l = layers.at(-1); l.menu = false; delete l.enter; l.focus = 'preset'; drawLayer(); }
-function back() { if (!layers.length) return; if (layers.at(-1).menu) { Sound.play('back'); return closeMenu(); } if (layers.at(-1).goBack?.()) return; layers.pop().close?.(); if (layers.length && !layers.at(-1).page) layers.at(-1).drawn = false; Sound.play('back'); drawLayer(); }
+function back() { if (!layers.length) return; if (document.fullscreenElement) { Sound.play('back'); return document.exitFullscreen(); } if (layers.at(-1).menu) { Sound.play('back'); return closeMenu(); } if (layers.at(-1).goBack?.()) return; layers.pop().close?.(); if (layers.length && !layers.at(-1).page) layers.at(-1).drawn = false; Sound.play('back'); drawLayer(); }
 const item = (k, label, onclick, cls = '', extra) => h('button', { className: 'item ' + cls, tabIndex: -1, onclick, data: { f: '', k } }, label, extra ? h('em', {}, extra) : null);
 
 // ---------- achievements ----------
@@ -666,43 +666,44 @@ function openDiscord() {
   DC = { loading: true }; dc('open');
   FR = { ...FR, loading: !FR.connected }; fr('open');
   push(() => {
-    const c = DC.call, pic = (src, name) => src ? h('img', { src, alt: '', referrerPolicy: 'no-referrer', draggable: false }) : h('i', {}, (name || '?')[0]);
-    const body = [];
+    const c = DC.call, body = [], ask = (text, ...kids) => body.push(h('p', { className: 'swait' }, text), h('div', { className: 'row ct-mid' }, kids));
     if (dcTab === 'friends') body.push(...friendsView());
-    else if (DC.loading) body.push(h('p', { className: 'note' }, 'Connecting to Discord…'));
-    else if (!DC.connected) body.push(h('p', { className: 'note' }, DC.error || 'Open the Discord app on this PC and sign in. Winii connects through it.'), h('div', { className: 'row' }, item('retry', 'Try again', () => { DC = { loading: true }; drawLayer(); dc('open'); }), item('setup', 'Discord settings', openDiscordSetup)));
-    else if (!DC.approved) body.push(h('p', { className: 'note' }, DC.error || (DC.hasSecret ? 'Your status is working. To see your servers and calls, let Discord approve Winii.' : 'Your status is working. To see your servers and calls, add your application\'s secret.')),
-      h('div', { className: 'row' }, DC.hasSecret ? item('approve', 'Connect servers and calls', () => { toast('Look for the approval window in Discord'); dc('approve'); }, 'go') : item('setup', 'Add the secret', openDiscordSetup, 'go')));
+    else if (DC.loading) body.push(h('p', { className: 'swait' }, 'Connecting to Discord…'));
+    else if (!DC.connected) ask(DC.error || 'Open the Discord app on this PC and sign in. Winii connects through it.', item('retry', 'Try again', () => { DC = { loading: true }; drawLayer(); dc('open'); }), item('setup', 'Discord settings', openDiscordSetup));
+    else if (!DC.approved) ask(DC.error || (DC.hasSecret ? 'Your status is working. To see your servers and calls, let Discord approve Winii.' : 'Your status is working. To see your servers and calls, add your application\'s secret.'),
+      DC.hasSecret ? item('approve', 'Connect servers and calls', () => { toast('Look for the approval window in Discord'); dc('approve'); }, 'go') : item('setup', 'Add the secret', openDiscordSetup, 'go'));
     else {
       if (DC.error) body.push(h('p', { className: 'note' }, DC.error));
       body.push(h('h3', {}, c ? `In call: ${c.name}` : 'Not in a call'));
-      if (c) body.push(h('div', { className: 'people' }, c.people.map(p => h('div', { className: 'person' + (p.muted ? ' muted' : '') }, pic(p.picture, p.name), h('span', {}, p.name), p.muted ? h('small', {}, 'Muted') : null))),
-        h('div', { className: 'row' }, item('mute', 'Microphone', () => dc('mute', DC.mute ? 'off' : 'on'), '', DC.mute ? 'Muted' : 'On'), item('deaf', 'Sound', () => dc('deaf', DC.deaf ? 'off' : 'on'), '', DC.deaf ? 'Off' : 'On'), item('leave', 'Leave call', () => dc('leave'))));
+      if (c) body.push(h('div', { className: 'ct-tiles low dc-people' }, c.people.map(p => dcTile(p.name, p.picture, p.name, p.muted ? ' · Muted' : ''))),
+        h('div', { className: 'row' }, item('mute', 'Microphone', () => dc('mute', DC.mute ? 'off' : 'on'), DC.mute ? '' : 'on', DC.mute ? 'Muted' : 'On'), item('deaf', 'Sound', () => dc('deaf', DC.deaf ? 'off' : 'on'), DC.deaf ? '' : 'on', DC.deaf ? 'Off' : 'On'), item('leave', 'Leave call', () => dc('leave'), 'go')));
       const g = DC.guilds?.find(x => x.id === DC.guild);
       if (g) {
         const rooms = (DC.channels || []).filter(x => x.type === 2);
-        body.push(h('h3', {}, `Voice channels in ${g.name}`), h('div', { className: 'row' }, item('servers', 'All servers', () => { DC.guild = null; drawLayer(); }), rooms.map(r => item('c-' + r.id, r.name, () => { toast(`Joining ${r.name}`); dc('join', r.id); }, c?.id === r.id ? 'on' : ''))),
+        body.push(h('h3', {}, `Voice channels in ${g.name}`), h('div', { className: 'row' }, item('servers', 'All servers', () => { DC.guild = null; drawLayer(); })), h('div', { className: 'friends' }, rooms.map(r => item('c-' + r.id, [dcFace(r.id, null, '♪'), h('span', { className: 'who' }, r.name, h('small', {}, c?.id === r.id ? 'You\'re in this call' : 'Voice channel'))], () => { toast(`Joining ${r.name}`); dc('join', r.id); }, 'friend' + (c?.id === r.id ? ' on' : '')))),
           DC.channels && !rooms.length ? h('p', { className: 'note' }, 'This server has no voice channels you can see.') : null);
-      } else body.push(h('h3', {}, 'Your servers'), h('div', { className: 'row' }, (DC.guilds || []).map(x => item('g-' + x.id, [h('span', { className: 'server' }, pic(x.icon_url, x.name)), x.name], () => { DC.guild = x.id; DC.channels = null; dc('channels', x.id); drawLayer(); }))));
+      } else body.push(h('h3', {}, 'Your servers'), h('div', { className: 'friends' }, (DC.guilds || []).map(x => item('g-' + x.id, [dcFace(x.id, x.icon_url, x.name), h('span', { className: 'who' }, x.name)], () => { DC.guild = x.id; DC.channels = null; dc('channels', x.id); drawLayer(); }, 'friend'))));
     }
-    return h('section', { className: 'panel' }, h('div', { className: 'scroll' }, h('h2', {}, 'Discord'),
+    return h('section', { className: 'shop ct' }, ctHead('Discord'), h('div', { className: 'scroll' },
       h('div', { className: 'row' }, [['friends', 'Friends'], ['servers', 'Servers and calls']].map(([k, n]) => item('tab-' + k, n, () => { dcTab = k; Sound.play('page'); drawLayer(); }, dcTab === k ? 'on' : '')), discordButton()), body));
   }, 'tab-' + dcTab);
-  Object.assign(layers.at(-1), { discord: true, close: () => { clearInterval(dcTimer); dcTimer = 0; } });
+  Object.assign(layers.at(-1), { discord: true, page: true, close: () => { clearInterval(dcTimer); dcTimer = 0; } });
   clearInterval(dcTimer); dcTimer = setInterval(() => { if (active && layers.at(-1)?.discord) { dc(DC.guilds || !DC.approved ? 'look' : 'open'); if (!FR.loading) fr('look'); } }, 2500);
 }
 // Friends, status and texting
 let FR = {}, CHAT = {}, dcTab = 'friends';
 const fr = (op, id = '', text = '') => send('friends', { op, id, text });
 const STATUS = { online: 'Online', idle: 'Idle', dnd: 'Do Not Disturb', invisible: 'Invisible', offline: 'Offline' };
-const face2 = (src, name, status) => h('span', { className: 'pic' }, src ? h('img', { src, alt: '', referrerPolicy: 'no-referrer', draggable: false }) : h('i', {}, (name || '?')[0]), status ? h('u', { className: 'dot ' + status }) : null);
+// The same faces and call tiles as Chatii's
+const dcFace = (id, src, name, status, cls = '') => h('span', { className: 'ct-face ' + cls, style: `--hue:${ctHue(id)}` }, src ? h('img', { src, alt: '', referrerPolicy: 'no-referrer', draggable: false }) : h('i', {}, (name || '?')[0].toUpperCase()), status ? h('u', { className: 'dot ' + status }) : null);
+const dcTile = (id, src, name, more) => h('div', { className: 'ct-tile', style: `--hue:${ctHue(id)}` }, dcFace(id, src, name, '', 'big'), h('span', { className: 'ct-tab' }, name, more ? h('small', {}, more) : null));
 function friendsView() {
-  if (FR.loading) return [h('p', { className: 'note' }, 'Connecting to Discord…')];
-  if (!FR.connected) return [h('p', { className: 'note' }, FR.error || 'See your friends, text them and change your status here.'),
-    h('p', { className: 'note' }, FR.approved ? '' : 'First add http://127.0.0.1/callback as a redirect on your app\'s OAuth2 page. Then connect, and approve Winii in Discord or your browser.'),
-    h('div', { className: 'row' }, FR.approved ? item('again', 'Try again', () => { FR.loading = true; drawLayer(); fr('open'); }, 'go') : item('friends', 'Connect friends', () => { toast('Look for the approval window'); fr('approve'); }, 'go'))];
+  if (FR.loading) return [h('p', { className: 'swait' }, 'Connecting to Discord…')];
+  if (!FR.connected) return [h('p', { className: 'swait' }, FR.error || 'See your friends, text them and change your status here.'),
+    h('p', { className: 'note dc-mid' }, FR.approved ? '' : 'First add http://127.0.0.1/callback as a redirect on your app\'s OAuth2 page. Then connect, and approve Winii in Discord or your browser.'),
+    h('div', { className: 'row ct-mid' }, FR.approved ? item('again', 'Try again', () => { FR.loading = true; drawLayer(); fr('open'); }, 'go') : item('friends', 'Connect friends', () => { toast('Look for the approval window'); fr('approve'); }, 'go'))];
   const list = FR.list || [], on = list.filter(f => f.status !== 'offline'), off = list.filter(f => f.status === 'offline');
-  const row = f => item('f-' + f.id, [face2(f.picture, f.name, f.status), h('span', { className: 'who' }, f.name, h('small', {}, f.unread ? `${f.unread} new ${f.unread === 1 ? 'message' : 'messages'}` : f.here || f.playing ? 'On Winii' + (f.playing ? `: ${f.playing}` : '') : STATUS[f.status] || 'Online'))], () => openChat(f), 'friend' + (f.unread ? ' unread' : ''));
+  const row = f => item('f-' + f.id, [dcFace(f.id, f.picture, f.name, f.status), h('span', { className: 'who' }, f.name, h('small', {}, f.unread ? `${f.unread} new ${f.unread === 1 ? 'message' : 'messages'}` : f.here || f.playing ? 'On Winii' + (f.playing ? `: ${f.playing}` : '') : STATUS[f.status] || 'Online')), f.unread ? h('b', { className: 'ct-new' }, f.unread > 99 ? '99+' : f.unread) : null], () => openChat(f), 'friend' + (f.unread ? ' unread' : ''));
   return [FR.error ? h('p', { className: 'note' }, FR.error) : null, CALL ? h('div', { className: 'row' }, item('incall', 'Return to call', () => openCall(), 'go', CALL.name)) : null,
     h('h3', {}, 'Your status'), h('div', { className: 'row' }, ['online', 'idle', 'dnd', 'invisible'].map(k => item('s-' + k, [h('u', { className: 'dot ' + k }), STATUS[k]], () => { Sound.play('ok'); FR.status = k; drawLayer(); fr('status', k); }, FR.status === k ? 'on' : ''))),
     h('h3', {}, `Online (${on.length})`), h('div', { className: 'friends' }, on.map(row)),
@@ -711,19 +712,20 @@ function friendsView() {
 function openChat(f) {
   CHAT = { id: f.id, name: f.name, lines: null, text: '' }; fr('chat', f.id);
   const say = () => { const t = CHAT.text.trim(); if (!t || CHAT.sending) return; CHAT.sending = true; fr('say', f.id, t); };
-  push(() => h('section', { className: 'panel chat' }, h('div', { className: 'top' }, face2(f.picture, f.name), h('h2', {}, f.name), item('call', 'Call', () => CALL ? openCall() : fr('call', f.id))),
-    h('div', { className: 'msgs' }), h('div', { className: 'send' }, h('span', { className: 'item box', data: { f: '', k: 'text' } }, h('input', { value: CHAT.text, maxLength: 2000, placeholder: `Message ${f.name}`, ariaLabel: `Message ${f.name}`, oninput: e => CHAT.text = e.target.value })), item('send', 'Send', say, 'go'))), 'text');
-  Object.assign(layers.at(-1), { chat: true, enter: say, close: () => { CHAT = {}; fr('close'); } });
+  CHAT.face = f.picture; push(() => { setTimeout(drawChat); return h('section', { className: 'shop ct ct-chat' }, h('div', { className: 'shead' }, h('div', { className: 'ct-title' }, dcFace(f.id, f.picture, f.name), h('h2', {}, f.name)), h('div', { className: 'ct-acts' }, CALL ? item('call', 'Return to call', () => openCall(), 'go') : item('call', 'Call', () => fr('call', f.id)))),
+    h('div', { className: 'ct-log dc-log' }), h('div', { className: 'ct-typing' }), h('div', { className: 'ct-pad fold dc-pad' }, h('div', { className: 'ct-strip' }, h('div', { className: 'ct-paper' }, h('span', { className: 'item box', data: { f: '', k: 'text' } }, h('input', { value: CHAT.text, maxLength: 2000, placeholder: `Message ${f.name}`, ariaLabel: `Message ${f.name}`, oninput: e => CHAT.text = e.target.value })))), item('send', 'Send', say, 'go'))); }, 'text');
+  Object.assign(layers.at(-1), { chat: true, page: true, enter: say, close: () => { CHAT = {}; fr('close'); } });
   drawChat();
 }
 // Voice calls with friends who use Winii. Closing the panel keeps the call going.
 let CALL = null, RING = null; // RING: {id, name, timer, until} while a friend is calling
 function openCall() {
   if (layers.at(-1)?.call) return;
-  push(() => CALL ? h('section', { className: 'panel small' }, h('div', { className: 'scroll' }, h('h2', {}, { ringing: `Calling ${CALL.name}…`, joining: `Joining ${CALL.name}…`, connected: `In a call with ${CALL.name}` }[CALL.state]),
+  push(() => CALL ? h('section', { className: 'shop ct ct-call' }, ctHead({ ringing: `Calling ${CALL.name}…`, joining: `Joining ${CALL.name}…`, connected: `In a call with ${CALL.name}` }[CALL.state]),
     h('p', { className: 'note' }, CALL.state === 'ringing' ? 'They need Winii open to answer.' : 'Go back to keep talking while you use Winii or play a game.'),
-    h('div', { className: 'row' }, item('cmute', 'Microphone', () => fr('mute', CALL.muted ? 'off' : 'on'), '', CALL.muted ? 'Muted' : 'On'), item('chang', 'Hang up', () => fr('hangup'), 'go')))) : h('div'), 'cmute');
-  layers.at(-1).call = true;
+    h('div', { className: 'ct-tiles', style: '--n:2' }, dcTile('me', null, 'You', CALL.muted ? ' · Muted' : ''), dcTile(CALL.id, FR.list?.find(f => f.id === CALL.id)?.picture, CALL.name, CALL.state === 'connected' ? '' : CALL.state === 'ringing' ? ' · Calling…' : ' · Connecting…')),
+    h('div', { className: 'row ct-mid' }, item('cmute', 'Microphone', () => fr('mute', CALL.muted ? 'off' : 'on'), CALL.muted ? '' : 'on', CALL.muted ? 'Muted' : 'On'), item('chang', 'Hang up', () => fr('hangup'), 'go'))) : h('div'), 'cmute');
+  Object.assign(layers.at(-1), { call: true, page: true });
 }
 function stopRing() { if (!RING) return; clearInterval(RING.timer); RING = null; const i = layers.findIndex(l => l.ring); if (i < 0) return; layers.splice(i, 1); drawLayer(); }
 function ring(id, name) {
@@ -736,16 +738,19 @@ function ring(id, name) {
   Object.assign(layers.at(-1), { ring: true, close: () => { if (RING) { clearInterval(RING.timer); RING = null; } } });
 }
 function drawChat() {
-  const box = $('#overlay .msgs'); if (!box) return;
+  const box = $('#overlay .dc-log'); if (!box) return;
   const L = CHAT.lines || [], stick = box.scrollHeight - box.scrollTop - box.clientHeight < 60 || !box.children.length;
-  box.replaceChildren(...(L.length ? L.map(m => h('div', { className: 'msg' + (m.notice ? ' notice' : m.mine ? ' mine' : '') }, m.text ? h('p', {}, m.text) : null, m.more ? h('p', { className: 'extra' }, 'There\'s a picture or attachment. Open Discord to see it.') : null, m.notice ? null : h('small', {}, new Date(m.when).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))))
-    : [h('p', { className: 'note' }, CHAT.error || (CHAT.lines ? 'No recent messages here. Discord only shares the last 3 days with Winii.' : 'Getting messages…'))]));
+  box.replaceChildren(...(L.length ? L.map((m, i) => {
+    if (m.notice) return h('p', { className: 'note dc-mid' }, m.text); const b = L[i - 1], joined = b && !b.notice && b.mine === m.mine && m.when - b.when < 420000, who = m.mine ? 'You' : CHAT.name, id = m.mine ? 'me' : CHAT.id;
+    return h('div', { className: 'ct-strip said' + (joined ? ' joined' : '') + (m.mine ? ' mine' : ''), style: `--hue:${ctHue(id)}` }, joined ? h('span', { className: 'ct-at' }, new Date(m.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : dcFace(id, m.mine ? null : CHAT.face, who),
+      h('div', { className: 'ct-body' }, joined ? null : h('div', { className: 'ct-by' }, h('b', {}, who), h('small', {}, ctTime(m.when))), m.text ? h('p', {}, m.text) : null, m.more ? h('p', { className: 'ct-gone' }, 'There\'s a picture or attachment. Open Discord to see it.') : null));
+  }) : [h('p', { className: 'swait' }, CHAT.error || (CHAT.lines ? 'No recent messages here. Discord only shares the last 3 days with Winii.' : 'Getting messages…'))]));
   if (stick) box.scrollTop = box.scrollHeight;
 }
 function openDiscordSetup() {
   let app = S.discordApp || '', secret = '';
   const field = (k, label, type, value, set) => h('label', { className: 'field' }, label, h('span', { className: 'item box', data: { f: '', k } }, h('input', { type, autocomplete: 'off', value, spellcheck: false, oninput: e => set(e.target.value) })));
-  push(() => h('section', { className: 'panel' }, h('div', { className: 'scroll' }, h('h2', {}, 'Discord settings'),
+  push(() => h('section', { className: 'panel ct-door' }, h('div', { className: 'scroll' }, h('h2', {}, 'Discord settings'),
     h('p', { className: 'note' }, 'On Discord\'s developer site, make a new application named Winii. Discord shows that name in your status. Copy its application ID here.'),
     field('app', 'Application ID', 'text', app, v => app = v),
     h('p', { className: 'note' }, 'For servers, open the app\'s OAuth2 page, add http://localhost as a redirect, then copy the client secret here. Using a friend\'s application? Leave the secret blank.'),
@@ -888,8 +893,15 @@ function openSettings() {
     h('h3', {}, 'Accounts'), h('div', { className: 'row' }, item('steamlib', 'Steam library', openSteamKey, '', S.steamKey ? 'Connected' : 'Not connected'), item('sgdb', 'SteamGridDB', openKey, '', S.artKey ? 'Connected' : 'Not connected'), item('discord', 'Discord settings', openDiscordSetup, '', S.discordApp ? 'Set up' : 'Not set up'), S.spotify ? item('spout', 'Disconnect Spotify', () => { send('spotifyOut'); toast('Spotify disconnected'); }, '', 'Connected') : item('spin', 'Connect Spotify', () => { while (layers.length) back(); openSpotify(); }, '', 'Not connected'), item('retro', 'RetroAchievements', openRetro, '', S.retroUser ? `Connected as ${S.retroUser}` : 'Not connected')),
     h('h3', {}, 'Updates'), updateRow(),
     h('h3', {}, 'PC'), connRow(),
-    h('div', { className: 'row' }, item('winset', 'Windows settings', () => { Sound.play('ok'); send('windowsSettings'); }), item('taskman', 'Task Manager', () => { Sound.play('ok'); send('taskManager'); }), [['nvidia', 'NVIDIA Control Panel'], ['amd', 'AMD Software']].filter(([k]) => S.apps.includes(k)).map(([k, n]) => item('gpu-' + k, n, () => { Sound.play('ok'); send('openApp', { name: k }); })), item('quit', 'Quit to Windows', () => send('quit'))))), 't-' + (S.settings.theme || 'lagoon'));
+    h('div', { className: 'row' }, item('winset', 'Windows settings', () => { Sound.play('ok'); send('windowsSettings'); }), item('taskman', 'Task Manager', () => { Sound.play('ok'); send('taskManager'); }), [['nvidia', 'NVIDIA Control Panel'], ['amd', 'AMD Software']].filter(([k]) => S.apps.includes(k)).map(([k, n]) => item('gpu-' + k, n, () => { Sound.play('ok'); send('openApp', { name: k }); })), rgbButton(), item('quit', 'Quit to Windows', () => send('quit'))))), 't-' + (S.settings.theme || 'lagoon'));
   layers.at(-1).close = keep; layers.at(-1).settings = true;
+}
+// SignalRGB opens if it's on this PC. If not, the same button gets it, then starts its setup
+let RGB = { percent: -1 };
+function rgbButton() {
+  const go = op => { if (RGB.percent >= 0) return; Sound.play('ok'); send('rgb', { op }); };
+  if (S.apps.includes('signalrgb')) return item('rgb', 'SignalRGB', () => go('open'));
+  return RGB.percent >= 0 ? item('rgb', 'Downloading SignalRGB…', () => { }, '', RGB.percent + '%') : RGB.ready ? item('rgb', 'Install SignalRGB', () => go('install'), 'go') : item('rgb', 'Download SignalRGB', () => go('get'), '', 'Latest version');
 }
 function updateRow() {
   const m = S.me, busy = m.percent >= 0;
@@ -966,6 +978,7 @@ function onMessage(m) {
   if (m.type === 'photoRenamed') photoRenamed(m);
   if (m.type === 'snapped') snapped(m);
   if (m.type === 'clipped') clipped(m);
+  if (m.type === 'vlcFailed') VLC_ON.get(m.id)?.failed(m.text);
   if (m.type === 'captions') captionsMessage(m);
   if (m.type === 'speech') speechMessage(m);
   if (m.type === 'editing' || m.type === 'edited') editMessage(m);
@@ -988,7 +1001,7 @@ function onMessage(m) {
   if (m.type === 'achievements') { ACH[m.id] = m; if (layers.at(-1)?.game === m.id || layers.at(-1)?.achs === m.id) drawLayer(); }
   if (m.type === 'scan') { SCAN = m.total ? m : null; const e = $('#overlay [data-k=scan] em'); if (e) e.textContent = scanText(); }
   if (m.type === 'themeFile') importTheme(m.text);
-  if (m.type === 'programs') programsMessage(m.list); if (m.type === 'installs') installsMessage(m.list); if (m.type === 'transfer') transferMessage(m); if (m.type === 'winii' && S) { S.me = m.me; if (layers.at(-1)?.settings && document.activeElement?.tagName !== 'INPUT') drawLayer(); } if (m.type === 'installed') installedMessage(m); if (m.type === 'github') githubMessage(m); if (m.type === 'shopAdded') shopAddedMessage(m); if (m.type === 'saves') savesMessage(m); if (m.type === 'gamepads') gamepadsMessage(m); if (m.type === 'wii') wiiMessage(m);
+  if (m.type === 'rgb') { RGB = m; if (S) { S.apps = [...S.apps.filter(a => a !== 'signalrgb'), ...(m.here ? ['signalrgb'] : [])]; if (layers.at(-1)?.settings && document.activeElement?.tagName !== 'INPUT') drawLayer(); } } if (m.type === 'programs') programsMessage(m.list); if (m.type === 'installs') installsMessage(m.list); if (m.type === 'transfer') transferMessage(m); if (m.type === 'winii' && S) { S.me = m.me; if (layers.at(-1)?.settings && document.activeElement?.tagName !== 'INPUT') drawLayer(); } if (m.type === 'installed') installedMessage(m); if (m.type === 'github') githubMessage(m); if (m.type === 'shopAdded') shopAddedMessage(m); if (m.type === 'saves') savesMessage(m); if (m.type === 'gamepads') gamepadsMessage(m); if (m.type === 'wii') wiiMessage(m);
   if (m.type === 'note') slideNote(m.note);
   if (m.type === 'noteOpen') { openNote(m.note); send('notesSeen'); }
   if (m.type === 'downloads') { S.downloads = m.list; drawTop(); updateFills(); if (layers.at(-1)?.downloads || byId(layers.at(-1)?.game)?.update || layers.at(-1)?.game && !byId(layers.at(-1).game)?.installed) drawLayer(); }
@@ -997,11 +1010,11 @@ function onMessage(m) {
   if (m.type === 'ringing') saverStop(true); if (m.type === 'ringing') ring(m.id, m.name);
   if (m.type === 'call') {
     const had = CALL; CALL = m.call; const i = layers.findIndex(l => l.call);
-    if (CALL && !had) openCall(); else if (!CALL && i >= 0) { layers.splice(i, 1); drawLayer(); drawChat(); } else if (layers.at(-1)?.call || (layers.at(-1)?.discord && !had !== !CALL)) drawLayer();
+    if (CALL && !had) openCall(); else if (!CALL && i >= 0) { layers.splice(i, 1); drawLayer(); drawChat(); } else if (layers.at(-1)?.call || ((layers.at(-1)?.discord || layers.at(-1)?.chat) && !had !== !CALL)) drawLayer();
   }
   if (m.type === 'friends') { const same = JSON.stringify(FR); FR = { ...m, loading: false }; if (layers.at(-1)?.discord && dcTab === 'friends' && JSON.stringify(FR) !== same) drawLayer(); }
   if (m.type === 'chat' && m.id === CHAT.id) { CHAT.lines = m.lines; CHAT.error = m.error; drawChat(); }
-  if (m.type === 'said' && m.id === CHAT.id) { CHAT.sending = false; if (m.ok) { CHAT.text = ''; const i = $('#overlay .send input'); if (i) i.value = ''; } }
+  if (m.type === 'said' && m.id === CHAT.id) { CHAT.sending = false; if (m.ok) { CHAT.text = ''; const i = $('#overlay .dc-pad input'); if (i) i.value = ''; } }
   if (m.type === 'discord') {
     const same = JSON.stringify(DC); DC = { ...DC, ...Object.fromEntries(Object.entries(m).filter(([k, v]) => !(v === null && ['guilds', 'channels', 'guild'].includes(k)))), loading: false };
     if (layers.at(-1)?.discord && dcTab === 'servers' && JSON.stringify(DC) !== same) drawLayer();

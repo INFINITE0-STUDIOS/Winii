@@ -75,7 +75,7 @@ public partial class MainWindow : Window
             if (Aside) CtOverlay.Still(me); else _keyTaken = !Gallery.RegisterHotKey(me, 77, 0x4001, 0xC0); // Alt + `, everywhere in Windows, once per press
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(async () => { await Task.Delay(700); await PlaceWindows(); Shadow(); if (_env != null) SendDisplays(); });
-        Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); PartyEnd(); _clips?.Stop(); _ctOver?.Close(); LightEnd(); _ct.Dispose(); };
+        Closed += (_, _) => { foreach (var x in _extras.Values.ToList()) { x.Allowed = true; x.Close(); } _bt?.Stop(); _speed?.Cancel(); _discord.Start(null); _friends.Dispose(); PartyEnd(); VlcCloseFor(null); _clips?.Stop(); _ctOver?.Close(); LightEnd(); _ct.Dispose(); };
         if (_store.Settings["fullscreen"]?.GetValue<bool>() == true) SetFullscreen(true);
         Loaded += async (_, _) =>
         {
@@ -110,6 +110,7 @@ public partial class MainWindow : Window
         core.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin);
         core.NewWindowRequested += (_, e) => { if (role == "main") _ = CtNewWindow(e); else e.Handled = true; };
         core.PermissionRequested += (_, e) => { if (role == "main" && e.Uri.StartsWith(Origin) && e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera) e.State = CoreWebView2PermissionState.Allow; }; // only asked for when a Chatii call starts
+        if (role == "main") core.ContainsFullScreenElementChanged += (_, _) => FilmFull(core.ContainsFullScreenElement);
         core.WebMessageReceived += (_, e) =>
         {
             var message = JsonNode.Parse(e.WebMessageAsJson)!.AsObject();
@@ -140,10 +141,10 @@ public partial class MainWindow : Window
     // ---------- files for the interface: its own pages, plus artwork of known games only ----------
 
     // Made away from the window's own thread, so scrolling stays smooth
-    async Task SendThumb(CoreWebView2WebResourceRequestedEventArgs e, string photo)
+    async Task SendThumb(CoreWebView2WebResourceRequestedEventArgs e, string photo, bool whole = false)
     {
         using var wait = e.GetDeferral();
-        try { var small = await Task.Run(() => Gallery.Thumb(photo)); e.Response = _env!.CreateWebResourceResponse(new MemoryStream(small), 200, "OK", "Content-Type: image/jpeg\nCache-Control: max-age=86400"); }
+        try { var small = await Task.Run(() => whole ? Gallery.Frame(photo) : Gallery.Thumb(photo)); e.Response = _env!.CreateWebResourceResponse(new MemoryStream(small), 200, "OK", "Content-Type: image/jpeg\nCache-Control: max-age=86400"); }
         catch (Exception ex) { Debug.WriteLine(ex); e.Response = _env!.CreateWebResourceResponse(null, 404, "Not found", ""); }
         wait.Complete();
     }
@@ -167,7 +168,7 @@ public partial class MainWindow : Window
                 else if (OpenWindows.Picture((nint)shown) is { } shot) { e.Response = _env!.CreateWebResourceResponse(new MemoryStream(shot), 200, "OK", "Content-Type: image/jpeg\nCache-Control: no-store"); return; }
             }
             else if (parts[0] == "browser" && int.TryParse(parts[^1], out var nth) && nth >= 0 && nth < _browsers.Count) file = Icons.Png(_browsers[nth].Exe);
-            else if (parts[0] == "photo" && parts.Length == 3 && Gallery.Find(Uri.UnescapeDataString(parts[2])) is { } photo) { if (parts[1] == "full") { ServeFile(e, photo); return; } else { _ = SendThumb(e, photo); return; } }
+            else if (parts[0] == "photo" && parts.Length == 3 && Gallery.Find(Uri.UnescapeDataString(parts[2])) is { } photo) { if (parts[1] == "full") { ServeFile(e, photo); return; } else if (parts[1] == "frame") { _ = SendThumb(e, photo, true); return; } else { _ = SendThumb(e, photo); return; } }
             else if (parts[0] == "chatii") { if (CtServe(e, parts)) return; }
             else if (parts[0] == "widget" && parts.Length == 2) file = WidgetFile(Uri.UnescapeDataString(parts[1]));
             else if (parts[0] == "music" && parts.Length == 2) file = SongFile(Uri.UnescapeDataString(parts[1]));
@@ -364,7 +365,7 @@ public partial class MainWindow : Window
                 Process.Start(new ProcessStartInfo(surf.Exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(surf.Exe) });
 #endif
                 break;
-            case "photos": SendPhotos(); break;
+            case "photos": SendPhotos(); Vlc.Warm(); break;
             case "songs": await SongsDo(S("op"), m); break;
             case "event": EventDo(S("op"), m); break;
             case "weather": await WeatherDo(S("op"), m); break;
@@ -372,6 +373,7 @@ public partial class MainWindow : Window
             case "addVideos": await AddFiles(true); break;
             case "addPictures": await AddFiles(false); break;
             case "captions": await CaptionsDo(S("op"), S("file")); break;
+            case "vlc": await VlcDo(S("op"), S("id"), m); break;
             case "editStop": _editing?.Cancel(); break;
             case "photo": await PhotoDo(S("op"), S("file"), m); break;
             case "widget": WidgetDo(S("op"), m); break;
@@ -476,6 +478,7 @@ public partial class MainWindow : Window
             case "shop": await ShopPage(S("store"), S("view"), S("arg")); break;
             case "openShop": OpenShop(S("store"), S("id")); break;
             case "retro": await RetroDo(S("op"), m); break;
+            case "rgb": await RgbDo(S("op")); break;
             case "openApp": await OpenApp(S("name")); break;
             case "site": ShowStore(S("store"), S("id")); break;
             case "scanArt": await ScanArt(); break;
@@ -999,7 +1002,7 @@ public partial class MainWindow : Window
             if (Want("menu") != null && ExtraWindow.PlaceOf(menu) is { } r && _full) { WindowState = WindowState.Normal; ExtraWindow.Move(this, r); WindowState = WindowState.Maximized; }
             foreach (var (role, where) in new[] { ("top", top), ("plaza", plaza) })
             {
-                if (where == null) { if (_extras.Remove(role, out var gone)) { gone.Allowed = true; gone.Web.Dispose(); gone.Close(); } continue; }
+                if (where == null) { if (_extras.Remove(role, out var gone)) { VlcCloseFor(role); gone.Allowed = true; gone.Web.Dispose(); gone.Close(); } continue; }
                 if (!_extras.TryGetValue(role, out var x)) { _extras[role] = x = new ExtraWindow(role); x.Deactivated += (_, _) => Dispatcher.InvokeAsync(CheckAway, System.Windows.Threading.DispatcherPriority.Background); x.Activated += (_, _) => { if (!_live) { _live = true; Send(new { type = "active", on = true }); Hear(); _windows.Start(); } }; if (ExtraWindow.PlaceOf(where) is { } first) ExtraWindow.Move(x, first); x.Show(); await Prepare(x.Web, role); }
                 if (ExtraWindow.PlaceOf(where) is { } place) ExtraWindow.Move(x, place);
             }
@@ -1704,6 +1707,14 @@ public partial class MainWindow : Window
             Send(new { type = "gameClosed" });
             Toast($"{g.Name} didn't start: {ex.Message}", true);
         }
+    }
+
+    WindowState? _beforeFilm;
+    /// <summary>A video's full screen covers the whole display, and the window goes back to how it was afterwards.</summary>
+    void FilmFull(bool on)
+    {
+        if (on && !_full) { _beforeFilm = WindowState; SetFullscreen(true); }
+        else if (!on && _beforeFilm is { } before) { _beforeFilm = null; SetFullscreen(false); WindowState = before; }
     }
 
     void SetFullscreen(bool on)

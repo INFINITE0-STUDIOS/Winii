@@ -34,7 +34,7 @@ Winii isn't code signed, so Windows may show a "Windows protected your PC" messa
 - Hold <kbd>Alt</kbd> + <kbd>`</kbd> in a game to save its last 30 seconds as a video
 - Volume and light bars that match your theme, a light level for each display, and night light that can turn on by itself
 - Your internet and battery at a glance, with a battery page on laptops and handhelds
-- A gallery for pictures and videos, with cropping, cutting, and captions made on your PC
+- A gallery for pictures and videos (MP4, MKV, AVI and more, played with VLC), with cropping, cutting, and captions made on your PC
 - Backs up emulator saves after you play
 
 **Shop and emulators**
@@ -59,7 +59,7 @@ Winii isn't code signed, so Windows may show a "Windows protected your PC" messa
 - Calendar with holidays and reminders, weather, and notes
 - Notifications that show over other apps, with Do not disturb
 - Spotify player with lyrics, and Discord status, friends and calls
-- File, browser, sound, Bluetooth, display and power controls
+- File, browser, sound, Bluetooth, display and power controls, and a button for SignalRGB
 - A second screen, if you have one
 - Tells you when a new version of Winii is out, and installs it from Settings
 - Transfer data: move everything to a new PC in one file
@@ -83,6 +83,7 @@ Winii is a Windows program written in C# (.NET 8, WPF). What you see is a web pa
 | `Store.cs` | Everything you change, and how it's saved |
 | `Shop.cs`, `RetroShop.cs`, `Installs.cs`, `Updates.cs` | The shop, installing and updating |
 | `Spotify.cs`, `DiscordLink.cs`, `DiscordFriends.cs` | Connected services |
+| `Vlc.cs`, `MainWindow.Vlc.cs`, `ui/video.js` | The video player |
 | `SelfUpdate.cs` | New versions of Winii, from this repo's releases |
 | `Transfer.cs` | Moving to another PC |
 | `Chatii.cs`, `MainWindow.Chatii.cs`, `ui/chatii.js`, `ui/posts.js`, `ui/calls.js` | Chatii: chat, posts, calls and playing together |
@@ -125,6 +126,6 @@ Discord friends and calls need Discord's Social SDK, which has its own license a
 
 ## License
 
-Winii is under the [GNU GPL v3](LICENSE). As an extra permission under section 7 of that license, you may combine Winii with Discord's Social SDK and Microsoft's WebView2 and share the result. Those parts keep their own licenses. Captions use whisper.cpp and Whisper.net, both under the [MIT license](THIRD-PARTY.txt).
+Winii is under the [GNU GPL v3](LICENSE). As an extra permission under section 7 of that license, you may combine Winii with Discord's Social SDK and Microsoft's WebView2 and share the result. Those parts keep their own licenses. Captions use whisper.cpp and Whisper.net, both under the [MIT license](THIRD-PARTY.txt). Videos play with LibVLC and LibVLCSharp, under the [LGPL 2.1 or later](THIRD-PARTY.txt).
 
 Winii is a fan project. It isn't made by, or connected to, Nintendo, Valve, Epic Games, GOG, Microsoft, Spotify, Discord or any other company it works with.

@@ -9,17 +9,26 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.1.7</Version>
+    <Version>1.1.8</Version>
     <PathMap>$(MSBuildProjectDirectory)=/winii</PathMap> <!-- so built files don't hold the builder's folder names -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <VlcWindowsX64Enabled>true</VlcWindowsX64Enabled>
+    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
   </PropertyGroup>
   <ItemGroup>
     <None Include="ui\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Condition="Exists('native\discord_partner_sdk.dll')" Include="native\discord_partner_sdk.dll" Link="discord_partner_sdk.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="THIRD-PARTY.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup> <!-- only the parts of VLC that play files from this PC: nothing for the internet, recording or discs -->
+    <VlcWindowsX64IncludeFiles Include="libvlc.dll;libvlccore.dll;plugins\access\libfilesystem_plugin.dll;plugins\access\libimem_plugin.dll;plugins\audio_filter\%2A%2A;plugins\audio_mixer\%2A%2A;plugins\audio_output\%2A%2A;plugins\codec\%2A%2A;plugins\d3d9\%2A%2A;plugins\d3d11\%2A%2A;plugins\demux\%2A%2A;plugins\packetizer\%2A%2A;plugins\spu\%2A%2A;plugins\stream_filter\%2A%2A;plugins\text_renderer\%2A%2A;plugins\video_chroma\%2A%2A;plugins\video_filter\%2A%2A;plugins\video_output\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\codec\libx26410b_plugin.dll;plugins\demux\libadaptive_plugin.dll" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
   </ItemGroup>

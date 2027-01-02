@@ -190,33 +190,14 @@ body[data-theme=grape] .tab.ghost{color:#42227f}
 #dock button::before,#dock button::after{border-radius:1.55rem!important}
 .docked :is(.tile,.tab).focus::before{visibility:hidden}
 .panel.small{width:auto;max-width:44rem;text-align:center}.panel.small .row{justify-content:center}
-.people{display:flex;flex-wrap:wrap;gap:.8rem 1.6rem;margin-top:.9rem}
-.person{display:flex;align-items:center;gap:.6rem;font-weight:600}.person small{font-weight:400;color:var(--soft)}
-.person img,.person i,.server img,.server i{width:2.4rem;height:2.4rem;border-radius:50%;display:inline-grid;place-items:center;background:var(--slot);font-style:normal;object-fit:cover}
-.person.muted img{opacity:.6}
-.server{margin-right:.7rem}.server img,.server i{width:1.9rem;height:1.9rem;vertical-align:-.55rem}
 
 /* Friends and texting */
-.pic{position:relative;display:inline-grid;flex:none}.pic img,.pic i{width:2.8rem;height:2.8rem;border-radius:50%;display:grid;place-items:center;background:var(--slot);font-style:normal;object-fit:cover}
 .dot{display:inline-block;width:.85rem;height:.85rem;border-radius:50%;background:#8a97a3;text-decoration:none;margin-right:.6rem;vertical-align:-.05rem}
 .dot.online{background:#35b86b}.dot.idle{background:#f0b232}.dot.dnd{background:#ec4b52}.dot.invisible,.dot.offline{background:none;box-shadow:inset 0 0 0 .2rem #8a97a3}
-.pic .dot{position:absolute;right:-.1rem;bottom:-.1rem;margin:0;outline:.2rem solid var(--shell2)}.pic .dot.offline{background:var(--shell2)}
 .friends{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.1rem;margin-top:.8rem}
 .friend{display:flex;align-items:center;gap:.9rem;padding:.6rem 1rem}
 .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who small{display:block;font-weight:400;font-size:.9rem;color:var(--soft);overflow:hidden;text-overflow:ellipsis}
 .friend.unread small{color:var(--ink);font-weight:700}
-.chat{width:min(52rem,94vw);height:88%}
-.chat .top{display:flex;align-items:center;gap:1rem;padding:1.5rem 2rem 1rem}.chat h2{font-size:1.7rem}
-.msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:.7rem;padding:.6rem 2rem}
-.msgs>:first-child{margin-top:auto}
-.msg{max-width:75%;align-self:flex-start;padding:.6rem 1.1rem;border-radius:1.4rem 1.4rem 1.4rem .4rem;background:var(--slot);user-select:text;overflow-wrap:anywhere;white-space:pre-wrap}
-.msg.mine{align-self:flex-end;border-radius:1.4rem 1.4rem .4rem 1.4rem;background:var(--accent);color:var(--accent-ink)}
-.msg small{display:block;margin-top:.15rem;font-size:.8rem;opacity:.75}.msg .extra{font-style:italic;opacity:.85}
-.msg.notice{align-self:center;background:none;text-align:center;color:var(--soft);font-size:.95rem}
-.send{display:flex;gap:1.1rem;padding:1rem 2rem 1.6rem}.send .box{flex:1;padding:0;background:none}
-.send input{width:100%;height:100%;padding:.7rem 1.3rem;border-radius:1.45rem;background:var(--slot);box-shadow:inset 0 .1rem .3rem #0003;user-select:text}
-.send input::placeholder{color:var(--soft)}
-.chat .top h2{flex:1}
 
 /* Beside the clock */
 #status{gap:.85rem;height:2.2rem}#pad{margin-right:.5rem}#clock{margin-left:.3rem;line-height:1}
@@ -248,7 +229,7 @@ body[data-theme=grape] .tab.ghost{color:#42227f}
 ::-webkit-scrollbar-track{margin:2.2rem 0;border:.4rem solid transparent;border-radius:1rem;background:var(--slot) padding-box}
 ::-webkit-scrollbar-thumb{min-height:3rem;border:.32rem solid transparent;border-radius:1rem;background:linear-gradient(var(--g1),var(--g2)) padding-box}
 ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{border-width:.22rem}
-.menu::-webkit-scrollbar-track{margin:1.4rem 0}.msgs::-webkit-scrollbar-track,.shop ::-webkit-scrollbar-track{margin:.6rem 0}
+.menu::-webkit-scrollbar-track{margin:1.4rem 0}.shop ::-webkit-scrollbar-track{margin:.6rem 0}
 
 /* Glass: every pill is a sheet of the same frosted glass as the dock. --glass is how strong its white sheen is (light panels
    take a lot, dark ones a little so white text stays readable) and --tint sets it apart from the panel behind it */
@@ -259,8 +240,8 @@ body:is([data-theme=midnight],[data-theme=grape]){--glass:.17;--glass2:.05;--tin
 .item,.pager{background:var(--sheet),var(--tint);box-shadow:var(--rim)}
 .item.on{box-shadow:inset 0 0 0 .2rem var(--ink),var(--rim)}
 .item.go{background:linear-gradient(rgb(255 255 255/.16),transparent 60%),var(--accent)}
-.item.box,.item.title,.send .box{background:none;box-shadow:none}
-.field input:not([type=range]),.send input,.find input,.item.title input:focus{background:var(--slot);box-shadow:var(--rim)}
+.item.box,.item.title{background:none;box-shadow:none}
+.field input:not([type=range]),.find input,.item.title input:focus{background:var(--slot);box-shadow:var(--rim)}
 .tab.on,.tab.ghost,body[data-theme=grape] .tab.on,body[data-theme=grape] .tab.ghost{color:var(--ink);background:var(--sheet),var(--tint);box-shadow:inset 0 0 0 .09rem rgb(255 255 255/.6),inset 0 .12rem .22rem rgb(255 255 255/.4),0 0 0 .06rem color-mix(in srgb,var(--ink) 22%,transparent)}
 .tab.ghost{background:var(--sheet),var(--panel)}
 #hints button{background:var(--sheet),color-mix(in srgb,var(--panel) 68%,transparent);backdrop-filter:blur(1.2rem) saturate(1.6);box-shadow:var(--rim)}

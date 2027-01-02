@@ -11,11 +11,11 @@ async function ctMoving(url) {
     const d = new ImageDecoder({ data, type }); await d.completed; await d.tracks.ready; return d.tracks.selectedTrack?.animated && d.tracks.selectedTrack.frameCount > 1 ? d : null;
   } catch { return null; }
 }
-// Every frame, cut the same way, put together as one moving WebP. Long or busy ones are made smaller until they fit
+// Every frame, cut the same way, put together as one moving WebP. Long or busy ones are made smaller until they fit, and only the very longest lose some frames
 async function ctAnimate(frames, kind, paint) {
-  const [w, h_] = CT_SHAPE[kind], n = frames.tracks.selectedTrack.frameCount, every = Math.ceil(n / 240), most = 4.5e6, text = s => [...s].map(c => c.charCodeAt(0)), le = (v, k) => Array.from({ length: k }, (_, i) => Math.floor(v / 256 ** i) & 255), chunk = (name, ...parts) => { const size = parts.reduce((a, p) => a + p.length, 0); return [Uint8Array.from([...text(name), ...le(size, 4)]), ...parts.map(p => Uint8Array.from(p)), new Uint8Array(size & 1)]; };
-  for (const [scale, quality] of kind === 'banner' ? [[.6, .8], [.45, .7], [.3, .55]] : [[.8, .8], [.6, .7], [.4, .55]]) {
-    const W = Math.round(w * scale), H = Math.round(h_ * scale), c = h('canvas', { width: W, height: H }), g = c.getContext('2d', { alpha: false }), out = []; g.imageSmoothingQuality = 'high'; let total = 0, wait = 0;
+  const [w, h_] = CT_SHAPE[kind], n = frames.tracks.selectedTrack.frameCount, least = Math.ceil(n / 900), most = 4.5e6, text = s => [...s].map(c => c.charCodeAt(0)), le = (v, k) => Array.from({ length: k }, (_, i) => Math.floor(v / 256 ** i) & 255), chunk = (name, ...parts) => { const size = parts.reduce((a, p) => a + p.length, 0); return [Uint8Array.from([...text(name), ...le(size, 4)]), ...parts.map(p => Uint8Array.from(p)), new Uint8Array(size & 1)]; };
+  for (const [scale, quality, skip] of kind === 'banner' ? [[.6, .8, 1], [.45, .7, 1], [.3, .55, 1], [.3, .5, 2], [.25, .4, 4]] : [[.8, .8, 1], [.6, .7, 1], [.4, .55, 1], [.4, .5, 2], [.3, .4, 4]]) {
+    const every = least * skip, W = Math.round(w * scale), H = Math.round(h_ * scale), c = h('canvas', { width: W, height: H }), g = c.getContext('2d', { alpha: false }), out = []; g.imageSmoothingQuality = 'high'; let total = 0, wait = 0;
     for (let i = 0; i < n && total < most; i++) {
       const { image } = await frames.decode({ frameIndex: i }); wait += image.duration / 1000 || 100; if (i % every) { out.at(-1).wait += image.duration / 1000 || 100; wait = 0; image.close(); continue; }
       paint(g, image, scale); image.close(); const b = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/webp', quality))).arrayBuffer()); let pic = null;

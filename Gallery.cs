@@ -76,7 +76,7 @@ public static class Gallery
     static string Clean(string name) { var n = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c < 32 ? ' ' : c)).Trim(' ', '.'); while (n.Contains("  ")) n = n.Replace("  ", " "); return n == "" ? "Screenshot" : n[..Math.Min(80, n.Length)].Trim(); }
     static string Free(string name, string type = ".png") { var file = Path.Combine(Dir, name + type); for (var i = 2; File.Exists(file); i++) file = Path.Combine(Dir, $"{name} ({i}){type}"); return file; }
 
-    public static readonly string[] Videos = { ".mp4", ".webm", ".mov" }, Types = new[] { ".png", ".jpg", ".jpeg", ".gif", ".webp" }.Concat(Videos).ToArray();
+    public static readonly string[] Videos = { ".mp4", ".webm", ".mov", ".mkv", ".avi", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".m2ts", ".mts", ".3gp", ".ogv" }, Types = new[] { ".png", ".jpg", ".jpeg", ".gif", ".webp" }.Concat(Videos).ToArray();
     static string TypeOf(string file) => Path.GetExtension(file).ToLowerInvariant();
     public static bool IsVideo(string file) => Videos.Contains(TypeOf(file));
     /// <summary>Saves something new under a free name, and gives the name it got.</summary>
@@ -107,7 +107,7 @@ public static class Gallery
     {
         var key = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(full + File.GetLastWriteTimeUtc(full).Ticks)))[..20]; var dir = Path.Combine(Store.Dir, "thumbs"); var small = Path.Combine(dir, key + ".jpg"); if (File.Exists(small)) return File.ReadAllBytes(small);
         BitmapSource b;
-        if (IsVideo(full)) b = Still(full);
+        if (IsVideo(full)) try { b = Still(full); } catch (Exception ex) when (ex is IOException or COMException or NotSupportedException or ArgumentException) { b = Drawn(full, 640); }
         else { var p = new BitmapImage(); p.BeginInit(); p.CacheOption = BitmapCacheOption.OnLoad; p.DecodePixelWidth = 640; p.UriSource = new Uri(full); p.EndInit(); p.Freeze(); b = p; }
         var e = new JpegBitmapEncoder { QualityLevel = 84 }; e.Frames.Add(BitmapFrame.Create(b)); using var m = new MemoryStream(); e.Save(m); Directory.CreateDirectory(dir); var bytes = m.ToArray(); try { File.WriteAllBytes(small, bytes); } catch (IOException) { } return bytes;
     }
@@ -115,9 +115,14 @@ public static class Gallery
     /// <summary>A video's picture, made by Windows.</summary>
     static BitmapSource Still(string full)
     {
-        var f = Windows.Storage.StorageFile.GetFileFromPathAsync(full).AsTask().GetAwaiter().GetResult(); using var t = f.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.SingleItem, 640).AsTask().GetAwaiter().GetResult() ?? throw new IOException("No picture");
+        var f = Windows.Storage.StorageFile.GetFileFromPathAsync(full).AsTask().GetAwaiter().GetResult(); using var t = f.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.SingleItem, 640).AsTask().GetAwaiter().GetResult() ?? throw new IOException("No picture"); if (t.Type == Windows.Storage.FileProperties.ThumbnailType.Icon) throw new IOException("Only an icon");
         var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = t.AsStreamForRead(); b.EndInit(); b.Freeze(); return b;
     }
+
+    /// <summary>A video's picture, made by VLC.</summary>
+    static BitmapSource Drawn(string full, int most) { var (dots, w, h) = Vlc.Still(full, most) ?? throw new IOException("No picture"); var b = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, dots, w * 4); b.Freeze(); return b; }
+    /// <summary>A full-size picture from near a video's start.</summary>
+    public static byte[] Frame(string full) { var e = new JpegBitmapEncoder { QualityLevel = 93 }; e.Frames.Add(BitmapFrame.Create(Drawn(full, 1920))); using var m = new MemoryStream(); e.Save(m); return m.ToArray(); }
 
     /// <summary>Copies the picture itself, ready to paste into a chat or a document.</summary>
     public static void Copy(string full)

@@ -53,8 +53,7 @@ function editMessage(m) {
 }
 // The picture a video is showing, or one from near its start
 async function videoFrame(p) {
-  const v = VID?.file === p.file && VID.el.readyState > 1 ? VID.el : await new Promise((yes, no) => { const e = h('video', { src: photoUrl(p, 'full'), muted: true, preload: 'auto' }); e.onerror = no; e.onloadeddata = () => { e.onseeked = () => yes(e); e.currentTime = Math.min(1, (e.duration || 0) / 2); }; });
-  const c = h('canvas', { width: v.videoWidth, height: v.videoHeight }); c.getContext('2d').drawImage(v, 0, 0); return c.toDataURL('image/jpeg', .93).split(',')[1];
+  const now = VID?.file === p.file && VID.el.snap(); if (now) return now; const r = await fetch(`/photo/frame/${encodeURIComponent(p.file)}?v=${p.v}`); if (!r.ok) throw 0; return (await new Promise(async yes => { const f = new FileReader(); f.onload = () => yes(f.result); f.readAsDataURL(await r.blob()); })).split(',')[1];
 }
 
 // ---------- captions, made on this PC ----------
@@ -63,8 +62,7 @@ function setCaps(on) { S.settings.captions = on; setting('captions', on); if (!o
 function askCaps(p) { if (!p?.video || !capsOn() || CAPS?.file === p.file) return paintCaps(); CAPS = { file: p.file, v: p.v, cues: [] }; send('captions', { op: 'make', file: p.file }); paintCaps(); }
 function paintCaps() {
   const on = capsOn(), b = $('.viewer [data-k=v-cap]'), note = $('.viewer .capsay'); if (b) { b.classList.toggle('on', on); b.querySelector('em').textContent = on ? 'On' : 'Off'; } if (note) note.hidden = !(on && CAPS && CAPS.file === VID?.file && !CAPS.done && !CAPS.need);
-  const t = VID?.track; if (!t) return; if ((t.mode === 'showing') !== on) t.mode = on ? 'showing' : 'hidden'; const cues = CAPS?.file === VID.file ? CAPS.cues : []; if (VID.cues === cues.length + CAPS?.file) return; VID.cues = cues.length + CAPS?.file;
-  if (t.mode === 'disabled') t.mode = 'hidden'; for (const c of [...t.cues || []]) t.removeCue(c); for (const c of cues) { const q = new VTTCue(c.s, c.e, c.t.replace(/&/g, '&amp;').replace(/</g, '&lt;')); q.snapToLines = false; q.line = 74; t.addCue(q); }
+  if (VID) { VID.el.cuesOn = on; VID.el.cues = CAPS?.file === VID.file ? CAPS.cues : []; }
 }
 function captionsMessage(m) {
   if (CAPS?.file !== m.file) return; if (m.need) { CAPS.need = true; paintCaps(); return offerSpeech(); } if (m.error) { CAPS.done = true; paintCaps(); return toast(m.error, true); }

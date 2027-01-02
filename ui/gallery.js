@@ -38,16 +38,14 @@ setInterval(() => { const b = $('.gclock b'); if (b) b.textContent = new Date().
 let restTimer = 0; // the buttons step aside when nothing moves
 function wakeViewer() { const v = $('.viewer'); if (!v) return; v.classList.remove('rest'); clearTimeout(restTimer); restTimer = setTimeout(() => $('.viewer')?.classList.add('rest'), 2800); }
 addEventListener('mousemove', wakeViewer); addEventListener('keydown', wakeViewer, true);
-function openPhoto(p) { Sound.play('ok'); keepSpot(p); push(() => photoView(p), 'v-back'); Object.assign(layers.at(-1), { viewer: p.file, page: true, close: () => { VID?.el.pause(); VID = null; if (CAPS && !CAPS.done) { send('captions', { op: 'stop' }); CAPS = null; } }, extra: () => photoMenu(PHOTOS.find(x => x.file === layers.at(-1)?.viewer)), context: () => { photoMenu(PHOTOS.find(x => x.file === layers.at(-1)?.viewer)); return true; } }); drawLayer(); wakeViewer(); }
+function openPhoto(p) { Sound.play('ok'); keepSpot(p); push(() => photoView(p), 'v-back'); Object.assign(layers.at(-1), { viewer: p.file, page: true, sliders: true, close: () => { VID?.el.end(); VID = null; if (CAPS && !CAPS.done) { send('captions', { op: 'stop' }); CAPS = null; } }, extra: () => photoMenu(PHOTOS.find(x => x.file === layers.at(-1)?.viewer)), context: () => { photoMenu(PHOTOS.find(x => x.file === layers.at(-1)?.viewer)); return true; } }); drawLayer(); wakeViewer(); }
 function photoView(first) {
   const p = PHOTOS.find(x => x.file === (layers.find(l => l.viewer)?.viewer || first.file)); if (!p) return h('section', { className: 'viewer' }, h('div', { className: 'scroll' }));
   setTimeout(() => { wakeViewer(); askCaps(p); }); return h('section', { className: 'viewer' }, p.video ? videoOf(p) : h('img', { src: photoUrl(p, 'full'), alt: p.name, draggable: false }), h('h2', {}, p.name), p.video ? h('p', { className: 'capsay', hidden: true }, 'Making captions…') : null, h('div', { className: 'scroll vbar' }, h('div', { className: 'row' }, item('v-back', 'Back', () => back()), item('v-copy', 'Copy', () => photoDo('copy', p)), item('v-fav', p.fav ? 'Favorited ♥' : 'Favorite', () => { Sound.play('fav'); photoDo('fav', p); }, p.fav ? 'on' : ''), item('v-name', 'Rename', () => renamePhoto(p)), item('v-art', 'Use for an app', () => artFrom(p)), canEdit(p) ? item('v-edit', p.video ? 'Cut and crop' : 'Crop', () => openEdit(p)) : null, p.video ? item('v-cap', 'Captions', () => { Sound.play('ok'); setCaps(!capsOn()); askCaps(p); }, capsOn() ? 'on' : '', capsOn() ? 'On' : 'Off') : null, item('v-save', 'Save to…', () => photoDo('save', p)), item('v-del', 'Delete', () => { keepSpot(p); photoDo('delete', p); }))));
 }
 // The same player stays through redraws, so a favorite or a new name doesn't start the video over
 function videoOf(p) {
-  if (VID?.file === p.file) { const e = VID.el, going = !e.paused && !e.ended; if (going) setTimeout(() => { if (VID?.el === e && e.isConnected && !ED) e.play().catch(() => {}); }); return e; }
-  const el = h('video', { src: photoUrl(p, 'full'), controls: true, autoplay: true }), track = el.addTextTrack('captions', 'Captions'); track.mode = capsOn() ? 'showing' : 'hidden'; VID?.el.pause(); VID = { file: p.file, el, track };
-  el.textTracks.onchange = () => { const on = track.mode === 'showing'; if (VID?.el === el && el.isConnected && on !== capsOn()) { setCaps(on); askCaps(p); } }; return el; // the player has its own captions button too
+  if (VID?.file === p.file) return VID.el.wake(); VID?.el.end(); VID = { file: p.file, el: vlcPlayer({ photo: p.file }) }; return VID.el;
 }
 function photoMenu(p) {
   if (!p) return; keepSpot(p); const viewing = layers.at(-1)?.viewer;

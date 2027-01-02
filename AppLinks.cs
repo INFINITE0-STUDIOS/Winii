@@ -22,8 +22,17 @@ public static class AppLinks
         Add("microsoft", Package("Microsoft.WindowsStore_8wekyb3d8bbwe", "App")); Add("xbox", Package("Microsoft.GamingApp_8wekyb3d8bbwe", "Microsoft.Xbox.App"));
         Add("nvidia", Package("NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj", "NVIDIACorp.NVIDIAControlPanel") ?? First(Path.Combine(Programs, @"NVIDIA Corporation\Control Panel Client\nvcplui.exe")));
         Add("amd", First(Path.Combine(Programs, @"AMD\CNext\CNext\RadeonSoftware.exe"), Path.Combine(Programs, @"AMD\CNext\CNext\RadeonSettings.exe")) ?? Package("AdvancedMicroDevicesInc-2.AMDRadeonSoftware_0a9344xs7nr4m", "AMDRadeonsoftware"));
+        Add("signalrgb", First(Path.Combine(RgbHome, "SignalRgbLauncher.exe")));
         _last = (DateTime.UtcNow, found); return found;
     }
+
+    /// <summary>Something was just installed or removed, so look again next time.</summary>
+    public static void Forget() => _last = default;
+    static readonly string RgbHome =
+#if DEBUG
+        Environment.GetEnvironmentVariable("WINII_RGB_HOME") ??
+#endif
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VortxEngine");
 
     static string? First(params string[] files) => files.FirstOrDefault(File.Exists);
 

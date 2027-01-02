@@ -120,7 +120,7 @@ public partial class MainWindow
     {
         bool At(int i, string s) => b.Length >= i + s.Length && Encoding.Latin1.GetString(b, i, s.Length) == s;
         if (At(0, "\u0089PNG")) return (".png", "image/png"); if (b.Length > 3 && b[0] == 0xFF && b[1] == 0xD8) return (".jpg", "image/jpeg"); if (At(0, "GIF8")) return (".gif", "image/gif"); if (At(0, "RIFF") && At(8, "WEBP")) return (".webp", "image/webp");
-        if (At(4, "ftypqt")) return (".mov", "video/quicktime"); if (At(4, "ftyp") && !At(8, "heic") && !At(8, "mif1") && !At(8, "avif")) return (".mp4", "video/mp4"); if (b.Length > 4 && b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3) return (".webm", "video/webm");
+        if (At(4, "ftypqt")) return (".mov", "video/quicktime"); if (At(4, "ftyp") && !At(8, "heic") && !At(8, "mif1") && !At(8, "avif")) return (".mp4", "video/mp4"); if (b.Length > 4 && b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3) return (Encoding.Latin1.GetString(b, 0, Math.Min(b.Length, 80)).Contains("matroska") ? ".mkv" : ".webm", "video/webm");
         return null;
     }
 
@@ -184,6 +184,7 @@ public partial class MainWindow
                 case "show-file": if (_ctFiles.GetValueOrDefault(S("id")) is { } spot && spot.StartsWith("d:") && File.Exists(spot[2..])) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{spot[2..]}\"")); break;
                 case "stars": CtSendStars(); break;
                 case "star": { var (gif, _) = await CtGif(m); if (CtSniff(gif) is not { Ext: ".gif" or ".webp" } look) throw new ChatiiException("Only GIFs can be starred"); Directory.CreateDirectory(CtStars); var star = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(gif))[..24].ToLowerInvariant() + look.Ext; File.WriteAllBytes(Path.Combine(CtStars, star), gif); CtSendStars(S("url") is { Length: > 0 } web ? web : S("id"), star); Toast("Starred"); break; }
+                case "starred": if (CtFile(S("id")) is { } gifFile && await Task.Run(() => Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(File.ReadAllBytes(gifFile)))[..24].ToLowerInvariant() + Path.GetExtension(gifFile)) is var same && CtStar(same) != null) CtSendStars(S("id"), same); break;
                 case "unstar": if (CtStar(S("star")) is { } old) File.Delete(old); CtSendStars(); break;
                 case "send-star": if (CtStar(S("star")) is { } mineStar) await CtSendBytes(S("room"), "GIF" + Path.GetExtension(mineStar), await File.ReadAllBytesAsync(mineStar), false, Reply()); break;
                 case "keep": if (_ctFiles.GetValueOrDefault(S("id"))?.StartsWith("g:") == true && CtFile(S("id")) != null) { Toast("It's already in your gallery"); break; } var (got, called) = await CtGif(m); if (CtSniff(got) is not { } sort) throw new ChatiiException("That can't go in your gallery"); await Task.Run(() => Gallery.Add(called, sort.Ext, got)); SendPhotos(); Toast("Saved to your gallery"); break;
@@ -306,6 +307,8 @@ public partial class MainWindow
         if (!CtGifUrl(m["url"]?.ToString() ?? "", out var u)) throw new ChatiiException("That isn't on this computer anymore"); using var web = new System.Net.Http.HttpClient(); return (await web.GetByteArrayAsync(u), "GIF");
     }
 
+    /// <summary>GIPHY's smaller copies leave pictures out, which looks choppy, so the biggest one that's still quick to send is used.</summary>
+    static string? CtWhole(JsonNode? all) => new[] { "original", "downsized_large", "downsized_medium", "downsized" }.Select(k => all?[k]).Where(x => x?["url"] != null).FirstOrDefault(x => !long.TryParse(x!["size"]?.ToString(), out var size) || size is > 0 and <= 12_000_000)?["url"]?.ToString() ?? all?["downsized"]?["url"]?.ToString();
     const string GifSite = "https://api.giphy.com";
     static readonly string CtGifSite =
 #if DEBUG
@@ -318,7 +321,7 @@ public partial class MainWindow
         using var web = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) }; string text;
         try { text = await web.GetStringAsync($"{CtGifSite}/v1/gifs/{(find == "" ? "trending" : "search")}?api_key={Uri.EscapeDataString(key)}&limit=24&rating=pg-13" + (find == "" ? "" : "&q=" + Uri.EscapeDataString(find))); }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException) { throw new ChatiiException("GIF search didn't answer. Try again soon"); }
-        CtSend(new { type = "ctGifs", find, list = (JsonNode.Parse(text)?["data"] as JsonArray ?? new()).Select(g => new { name = g!["title"]?.ToString(), small = g["images"]?["fixed_width"]?["url"]?.ToString(), full = (g["images"]?["downsized"] ?? g["images"]?["original"])?["url"]?.ToString() }).Where(g => g.small != null && g.full != null) });
+        CtSend(new { type = "ctGifs", find, list = (JsonNode.Parse(text)?["data"] as JsonArray ?? new()).Select(g => new { name = g!["title"]?.ToString(), small = g["images"]?["fixed_width"]?["url"]?.ToString(), full = CtWhole(g["images"]) }).Where(g => g.small != null && g.full != null) });
     }
 
     // ---------- my profile ----------

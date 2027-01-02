@@ -161,10 +161,17 @@ function ctMedia(m) {
   if (what === 'voice message' && m.local === 'here') return ctVoice(m);
   if (what === 'file') { const name = h('b', {}, m.file_name), info = h('small', {}, size(m.file_size)); return h('div', { className: 'ct-file' }, svg(CT_ICON.file), h('span', { className: 'who' }, name, info), m.local === 'file' ? item('m-' + m.id, CT.saving === m.id ? 'Saving…' : 'Save', () => { if (CT.saving) return; CT.saving = m.id; ctDrawLog(); ct('save-file', { id: m.id, room: m.room, file: m.file, name: m.file_name }); }, 'go') : m.local === 'saved' ? item('m-' + m.id, 'Show in folder', () => ct('show-file', { id: m.id })) : m.local === 'away' ? h('small', {}, 'Not on Chatii anymore') : null); }
   switch (m.local) {
-    case 'here': return h('button', { className: 'item ct-media', tabIndex: -1, ariaLabel: `Open ${what}`, data: { f: '', k: 'm-' + m.id }, onclick: () => ctView(m) }, h('img', { src: `/chatii/${m.file_type === 'image/gif' ? 'file' : 'small'}/${m.id}`, alt: '', draggable: false, onload: () => ctStick(), onerror: e => e.target.remove() }), pic ? null : h('span', { className: 'ct-playmark' }));
+    case 'here': if (['image/gif', 'image/webp'].includes(m.file_type)) return ctGifMsg(m); return h('button', { className: 'item ct-media', tabIndex: -1, ariaLabel: `Open ${what}`, data: { f: '', k: 'm-' + m.id }, onclick: () => ctView(m) }, h('img', { src: `/chatii/${m.file_type === 'image/gif' ? 'file' : 'small'}/${m.id}`, alt: '', draggable: false, onload: () => ctStick(), onerror: e => e.target.remove() }), pic ? null : h('span', { className: 'ct-playmark' }));
     case 'removed': return note('Content removed'); case 'coming': return note(`Getting the ${what}…`); case 'away': return note(`This ${what} isn't on this computer`); case 'odd': return note(`This isn\'t really a ${what}`);
     case 'once': return item('m-' + m.id, 'View once', () => { if (!CT.looking) { CT.looking = m.id; ct('look', { id: m.id, file: m.file }); } }, 'go'); case 'sent': return note('View-once picture sent'); case 'seen': return note('View-once picture opened'); case 'opened': return note('You opened this view-once picture');
   }
+}
+// A GIF someone sent, with the same buttons as the ones in the GIF search
+const ctQuick = (label, icon, solid, go) => h('button', { className: 'quick' + (solid ? ' lit' : ''), tabIndex: -1, title: label, ariaLabel: label, onclick: e => { e.stopPropagation(); go(); } }, svg(CT_ICON[icon], solid));
+const ctStarred = id => CT.starOf?.[id], ctStarMsg = id => { const s = ctStarred(id); Sound.play('fav'); if (s) ct('unstar', { star: s }); else ct('star', { id }); };
+function ctGifMsg(m) {
+  if (!(CT.starAsked ||= new Set()).has(m.id)) { CT.starAsked.add(m.id); ct('starred', { id: m.id }); } const star = ctStarred(m.id);
+  return h('div', { className: 'item ct-media ct-moves', role: 'button', ariaLabel: 'Open GIF', data: { f: '', k: 'm-' + m.id }, onclick: () => ctView(m) }, h('img', { src: '/chatii/file/' + m.id, alt: '', draggable: false, onload: () => ctStick(), onerror: e => e.target.remove() }), h('span', { className: 'quicks' }, ctQuick(star ? 'Remove the star' : 'Star it for later', 'star', !!star, () => ctStarMsg(m.id)), ctQuick('Save to your gallery', 'save', false, () => ct('keep', { id: m.id }))));
 }
 // A message with a drawing is a strip of paper. Any other is a face, a name and the words, and ones sent close together share the face
 function ctStrip(m, before) {
@@ -192,7 +199,8 @@ function ctPut(m) {
   const l = CT.log[m.room]; if (!l) return; const i = l.findIndex(x => x.id === m.id); if (i >= 0) l[i] = m; else if (CT.past && m.room === CT.room) return; else l.push(m); l.sort((a, b) => (a.waiting || a.sending || a.failed ? '9' : a.sent).localeCompare(b.waiting || b.sending || b.failed ? '9' : b.sent)); if (m.room === CT.room) ctDrawLog(m.sender === ctMe().id && i < 0);
 }
 function ctView(m, src = '/chatii/file/' + m.id) {
-  push(() => h('section', { className: 'viewer ct-view' }, m.file_type.startsWith('video') ? h('video', { src, controls: true, autoplay: true }) : h('img', { src, alt: '', draggable: false }), h('div', { className: 'scroll vbar' }, h('div', { className: 'row' }, item('v-back', 'Back', () => back())))), 'v-back'); layers.at(-1).busy = true;
+  const video = m.file_type.startsWith('video') && vlcPlayer({ chatii: m.id });
+  push(() => h('section', { className: 'viewer ct-view' }, video ? video.wake() : h('img', { src, alt: '', draggable: false }), h('div', { className: 'scroll vbar' }, h('div', { className: 'row' }, item('v-back', 'Back', () => back())))), 'v-back'); Object.assign(layers.at(-1), { busy: true, sliders: true, close: () => video && video.end() }); wakeViewer();
 }
 function ctOnce(m) {
   CT.looking = ''; if (m.gone) return toast('That picture isn\'t there anymore', true); const id = m.id;
@@ -244,9 +252,9 @@ function ctAttach(room) {
 }
 // Searching for GIFs, and the ones starred for later. Starred ones are kept on this PC
 function ctGifs(room) {
-  let look = '', timer = 0, mine = false; CT.gifs = null; CT.starOf = {}; ct('stars'); const go = () => { clearTimeout(timer); mine = false; CT.gifs = null; paint(); ct('gifs', { find: look.trim() }); }, paint = () => { const b = $('#overlay .ct-gifs'); if (!b) return; const f = focused()?.dataset.k; b.replaceChildren(...cards()); const t = $('#overlay [data-k=starred]'); if (t) t.classList.toggle('on', mine); const e = f && b.querySelector(`[data-k="${f}"]`); if (e) e.classList.add('focus'); };
+  let look = '', timer = 0, mine = false; CT.gifs = null; CT.starOf ||= {}; ct('stars'); const go = () => { clearTimeout(timer); mine = false; CT.gifs = null; paint(); ct('gifs', { find: look.trim() }); }, paint = () => { const b = $('#overlay .ct-gifs'); if (!b) return; const f = focused()?.dataset.k; b.replaceChildren(...cards()); const t = $('#overlay [data-k=starred]'); if (t) t.classList.toggle('on', mine); const e = f && b.querySelector(`[data-k="${f}"]`); if (e) e.classList.add('focus'); };
   const starOf = g => mine ? g : CT.starOf[g.full], star = g => { const s = starOf(g); Sound.play('fav'); if (s) { ct('unstar', { star: s }); if (!mine) delete CT.starOf[g.full]; } else ct('star', { url: g.full }); }, keep = g => ct('keep', mine ? { star: g } : { url: g.full }), pick = g => { back(); mine ? ct('send-star', { room, star: g, reply: ctReplyId() }) : ct('gif', { room, url: g.full, reply: ctReplyId() }); };
-  const btn = (label, icon, solid, f) => h('button', { className: 'quick' + (solid ? ' lit' : ''), tabIndex: -1, title: label, ariaLabel: label, onclick: e => { e.stopPropagation(); f(); } }, svg(CT_ICON[icon], solid)), list = () => mine ? CT.stars || [] : CT.gifs?.list || [];
+  const btn = ctQuick, list = () => mine ? CT.stars || [] : CT.gifs?.list || [];
   const card = (g, i) => h('div', { className: 'item ct-gif', role: 'button', ariaLabel: g.name || 'GIF', data: { f: '', k: 'gif-' + i }, onclick: () => pick(g) }, h('img', { src: mine ? '/chatii/star/' + g : g.small, alt: '', referrerPolicy: 'no-referrer', draggable: false }), h('span', { className: 'quicks' }, btn(starOf(g) ? 'Remove the star' : 'Star it for later', 'star', !!starOf(g), () => star(g)), btn('Save to your gallery', 'save', false, () => keep(g))));
   const cards = () => mine ? list().length ? list().map(card) : [h('p', { className: 'swait' }, 'No starred GIFs yet. Press the star on a GIF to keep it here.')] : CT.gifs?.error ? [h('p', { className: 'swait' }, CT.gifs.error)] : !CT.gifs ? [h('p', { className: 'swait' }, 'Searching…')] : list().length ? list().map(card) : [h('p', { className: 'swait' }, 'No GIFs found.')];
   const menu = k => { const g = k?.startsWith('gif-') && list()[+k.slice(4)]; if (!g) return false; sheet('GIF', () => [item('g-send', 'Send', does(() => pick(g))), item('g-star', starOf(g) ? 'Remove the star' : 'Star it for later', does(() => star(g))), item('g-keep', 'Save to your gallery', does(() => keep(g)))], 'g-send'); return true; };
@@ -259,7 +267,7 @@ function ctMsgMenu(id) {
   const m = ctMsg(id); if (!m || m.waiting || m.sending || m.failed) return; const mine = m.sender === ctMe().id, pic = m.local === 'here' && m.file_type?.startsWith('image'), gif = m.local === 'here' && ['image/gif', 'image/webp'].includes(m.file_type);
   sheet(ctPerson(m.sender).name, () => [h('div', { className: 'ct-quick' }, ['👍', '❤️', '😂', '😮', '😢', '🎉'].map((e, i) => item('q-' + i, e, does(() => ctReact(id, e)))), item('q-more', '+', does(() => ctEmoji(e => ctReact(id, e), true)))),
     item('o-reply', 'Reply', does(() => { CT.pad.answer(m); focusKey('write'); })), m.body ? item('o-copy', 'Copy', does(() => ct('copy', { text: m.body }))) : null, pic || m.drawing ? item('o-copypic', m.drawing ? 'Copy drawing' : 'Copy picture', does(() => ct('copypic', { id, data: m.drawing || '' }))) : null,
-    m.once ? null : item('o-pin', m.pinned ? 'Unpin' : 'Pin', does(() => { ctRun('pin_message', { mid: id, on_in: !m.pinned }, m.pinned ? 'unpinned' : 'pinned'); })), gif ? item('o-star', 'Star GIF for later', does(() => ct('star', { id }))) : null, m.local === 'here' && !m.file_type?.startsWith('audio') ? item('o-keep', 'Save to your gallery', does(() => ct('keep', { id }))) : null,
+    m.once ? null : item('o-pin', m.pinned ? 'Unpin' : 'Pin', does(() => { ctRun('pin_message', { mid: id, on_in: !m.pinned }, m.pinned ? 'unpinned' : 'pinned'); })), gif ? item('o-star', ctStarred(id) ? 'Remove the star' : 'Star GIF for later', does(() => ctStarMsg(id))) : null, m.local === 'here' && !m.file_type?.startsWith('audio') ? item('o-keep', 'Save to your gallery', does(() => ct('keep', { id }))) : null,
     mine && !m.game && !m.file ? item('o-edit', 'Edit', does(() => ctEditMsg(m))) : null, mine ? item('o-del', 'Delete', does(() => ctAsk('Delete this message?', 'It disappears for everyone in the chat. Pictures and files people already saved stay with them.', 'Delete', () => ct('unsay', { id })))) : null].filter(Boolean), 'o-reply'); layers.at(-1).busy = true;
 }
 function ctEditMsg(m) {
@@ -356,7 +364,7 @@ function ctHear(m) {
     if (m.what === 'post') ctPostHeard(b);
   }
   if (m.type === 'ctSaved') { CT.saving = ''; const x = (CT.log[m.room] || []).find(y => y.id === m.id); if (x) x.local = 'saved'; if (m.room === CT.room) ctDrawLog(); }
-  if (m.type === 'ctStars') { CT.stars = m.list; if (m.from) (CT.starOf ||= {})[m.from] = m.star; ctTop('gifs')?.(); }
+  if (m.type === 'ctStars') { CT.stars = m.list; CT.starOf ||= {}; if (m.from) CT.starOf[m.from] = m.star; for (const k in CT.starOf) if (!m.list.includes(CT.starOf[k])) delete CT.starOf[k]; ctTop('gifs')?.(); ctDrawLog(); }
   if (m.type === 'ctPostPic') ctPostPic(m.url);
   if (m.type === 'ctSending') ctPut({ id: m.id, room: m.room, sender: ctMe().id, sent: new Date().toISOString(), sending: m.name });
   if (m.type === 'ctUnsent') for (const k in CT.log) { CT.log[k] = CT.log[k].filter(x => x.id !== m.id); if (k === CT.room) ctDrawLog(); }
