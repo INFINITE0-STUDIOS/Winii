@@ -66,5 +66,5 @@ public partial class MainWindow
         }
         await SendLight();
     }
-    void LightEnd() { _nightly?.Stop(); _bar?.Close(); foreach (var s in _shades.Values) s.Close(); _shades.Clear(); }
+    void LightEnd() { _nightly?.Stop(); _bar?.Close(); _card?.Close(); foreach (var s in _shades.Values) s.Close(); _shades.Clear(); }
 }

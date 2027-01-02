@@ -88,6 +88,15 @@ public sealed class Chatii : IDisposable
         Forget();
     }
 
+    /// <summary>The other devices can't stay signed in after this. Each one notices within about a minute.</summary>
+    public async Task SignOutOthers() { using var r = await Go(await Ask(HttpMethod.Post, "/auth/v1/logout?scope=others")); await Answer(r); }
+    /// <summary>Another device may have signed this one out. If so, a new token isn't given, and that signs out here.</summary>
+    async Task StillIn()
+    {
+        using var r = await Go(await Ask(HttpMethod.Get, "/auth/v1/user")); if (r.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)) return;
+        _until = default; await Token();
+    }
+
     async Task<HttpRequestMessage> Ask(HttpMethod how, string path, HttpContent? body = null) => new(how, path) { Content = body, Headers = { Authorization = new AuthenticationHeaderValue("Bearer", await Token()) } };
     public async Task<JsonNode?> Do(string name, JsonObject? with = null) { using var r = await Go(await Ask(HttpMethod.Post, "/rest/v1/rpc/" + name, Body(with ?? new()))); return await Answer(r); }
     public async Task<JsonArray> Get(string path) { using var r = await Go(await Ask(HttpMethod.Get, "/rest/v1/" + path)); return await Answer(r) as JsonArray ?? new(); }
@@ -139,11 +148,12 @@ public sealed class Chatii : IDisposable
                 {
                     try
                     {
-                        var had = token;
+                        var had = token; var beats = 0;
                         while (!end.IsCancellationRequested)
                         {
                             await Task.Delay(20000, end.Token); if ((DateTime.UtcNow - last).TotalSeconds > 65) { s.Abort(); return; } // went quiet, like after sleep
-                            await Tell("phoenix", "heartbeat", new()); var now = await Token(); if (now != had) { had = now; await Tell(topic, "access_token", new() { ["access_token"] = now }); }
+                            await Tell("phoenix", "heartbeat", new()); if (++beats % 3 == 0) try { await StillIn(); } catch (ChatiiException) when (Refresh != null) { } // offline for a moment
+                            var now = await Token(); if (now != had) { had = now; await Tell(topic, "access_token", new() { ["access_token"] = now }); }
                         }
                     }
                     catch (Exception ex) when (ex is OperationCanceledException or ChatiiException or WebSocketException or ObjectDisposedException or InvalidOperationException) { }

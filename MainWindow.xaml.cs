@@ -410,6 +410,7 @@ public partial class MainWindow : Window
                 break;
             case "openDiscordSite": Process.Start(new ProcessStartInfo("https://discord.com/developers/applications") { UseShellExecute = true }); break;
             case "missed": Notify("missed", "Missed call", S("name"), S("id")); break;
+            case "noteOver": NoteOver(S("id"), S("text"), (bool?)m["error"] == true); break;
             case "notesSeen": foreach (var n1 in _store.Notes) n1.Seen = true; SaveAndSend(); break;
             case "dismiss": _store.Notes.RemoveAll(x => x.Id == S("id")); SaveAndSend(); break;
             case "install": if (_games.TryGetValue(S("id"), out var want) && !want.Installed) Open(want.Target); break;
@@ -1019,6 +1020,15 @@ public partial class MainWindow : Window
         var note = new Note { Id = Guid.NewGuid().ToString("N")[..10], Kind = kind, Title = title, Text = text.Length > 200 ? text[..200] : text, Target = target, When = DateTimeOffset.Now.ToUnixTimeMilliseconds() };
         _store.Notes.Insert(0, note); if (_store.Notes.Count > 60) _store.Notes.RemoveRange(60, _store.Notes.Count - 60);
         SaveAndSend(); Send(new { type = "note", note });
+    }
+
+    NoteCard? _card;
+    /// <summary>Another app is in front, so the notification shows over it. The page asks, since it knows about Do not disturb.</summary>
+    void NoteOver(string id, string text, bool error)
+    {
+        _card ??= new() { Below = () => _ctOverTall }; var note = _store.Notes.FirstOrDefault(n => n.Id == id);
+        if (note == null) { if (text != "") _card.Say(new(error ? "error" : "done", text, "", 4, null)); return; }
+        _card.Say(new(note.Kind, note.Title, note.Text, note.Kind == "event" ? 8 : 5, () => { if (!Aside) { OpenWindows.Switch(new System.Windows.Interop.WindowInteropHelper(this).Handle); Activate(); } Send(new { type = "noteOpen", note }); }));
     }
 
     // ---------- installing, uninstalling and downloads ----------

@@ -131,7 +131,7 @@ function ctDrawOver() {
   for (const a of all) {
     const row = el('div', 'ct-orow' + (a.look.cam && a.s.getVideoTracks().length ? ' seen' : '')); row.style.setProperty('--hue', ctHue(a.id));
     if (a.look.cam && a.s.getVideoTracks().length) { const v = el('video', a.me ? 'mirror' : ''); v.autoplay = v.muted = v.playsInline = true; v.srcObject = a.s; v.play().catch(() => { }); row.append(v); tall += 172; }
-    else { const f = el('span', 'ct-face'); f.style.setProperty('--hue', ctHue(a.id)); if (a.p.picture) { const i = el('img'); i.src = '/chatii/face/' + a.p.picture; f.append(i); } else f.append(el('i', '', (a.p.name || '?')[0].toUpperCase())); row.append(f); tall += 48; }
+    else { const f = el('span', 'ct-face'); f.style.setProperty('--hue', ctHue(a.id)); if (a.p.picture) { const i = el('img'); i.src = '/chatii/face/' + a.p.picture; f.append(i, ...[ctLive(a.p.picture)].filter(Boolean)); } else f.append(el('i', '', (a.p.name || '?')[0].toUpperCase())); row.append(f); tall += 48; }
     row.append(el('b', '', a.me ? 'You' : a.p.name)); if (a.look.muted) row.append(el('small', '', 'Muted')); rows.push(row);
   }
   box.replaceChildren(...rows); ct('over', { on: true, w: 220, h: tall });

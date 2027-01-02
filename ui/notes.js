@@ -34,7 +34,7 @@ function openNote(n) {
 }
 // A new one slides in under the icons, waits a moment and slides away. Ones that arrive during a game wait until the user is back.
 const waiting = []; let sliding = false;
-function slideNote(n) { if (ROLE !== 'main') return; if (n) waiting.push(n); if (sliding || !waiting.length || !active || booting) return;
+function slideNote(n) { if (ROLE !== 'main') return; if (n) waiting.push(n); if (!active && !booting) { if (waiting.length && !dnd()) { waiting.forEach(x => send('noteOver', { id: x.id })); Sound.play('note'); } waiting.length = 0; return; } if (sliding || !waiting.length || booting) return; // another app is in front: shown over it instead
   if (dnd()) { waiting.length = 0; return; }
   if (layers.at(-1)?.notes) { waiting.length = 0; send('notesSeen'); return; }
   const next = waiting.shift(), el = $('#slide'); sliding = true;

@@ -939,7 +939,7 @@ function launch(g) {
 }
 function stopStarting() { clearTimeout(starting); starting = 0; $('#starting').hidden = true; saverStarted(); if (active) Sound.music(true); }
 let toastTimer;
-function toast(text, error) { const t = $('#toast'); t.textContent = text; t.className = 'show' + (error ? ' err' : ''); if (error) Sound.play('err'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = error ? 'err' : '', error ? 6000 : 3200); }
+function toast(text, error) { if (ROLE === 'main' && !active && !booting && !dnd()) send('noteOver', { text, error: !!error }); const t = $('#toast'); t.textContent = text; t.className = 'show' + (error ? ' err' : ''); if (error) Sound.play('err'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = error ? 'err' : '', error ? 6000 : 3200); }
 function setActive(v) { if (ROLE !== 'main') { active = true; Plaza.calmly(!v); return Plaza.run(true); } active = v; if (!v) { okDown = 0; press = null; drop(true); } Plaza.run(v && !SAVER); if (!v && SAVER && !SAVER.starting && !PLAYED_ON) saverStop(true); if (PLAYED_ON && !PLAYED_ON.known && !PLAYED_ON.until) v ? PLAYED_ON.left && saverGameOver(PLAYED_ON.id) : PLAYED_ON.left = true; idleSince = performance.now(); if (!booting) Sound.music(v && !starting); }
 
 function onMessage(m) {
@@ -990,6 +990,7 @@ function onMessage(m) {
   if (m.type === 'themeFile') importTheme(m.text);
   if (m.type === 'programs') programsMessage(m.list); if (m.type === 'installs') installsMessage(m.list); if (m.type === 'transfer') transferMessage(m); if (m.type === 'winii' && S) { S.me = m.me; if (layers.at(-1)?.settings && document.activeElement?.tagName !== 'INPUT') drawLayer(); } if (m.type === 'installed') installedMessage(m); if (m.type === 'github') githubMessage(m); if (m.type === 'shopAdded') shopAddedMessage(m); if (m.type === 'saves') savesMessage(m); if (m.type === 'gamepads') gamepadsMessage(m); if (m.type === 'wii') wiiMessage(m);
   if (m.type === 'note') slideNote(m.note);
+  if (m.type === 'noteOpen') { openNote(m.note); send('notesSeen'); }
   if (m.type === 'downloads') { S.downloads = m.list; drawTop(); updateFills(); if (layers.at(-1)?.downloads || byId(layers.at(-1)?.game)?.update || layers.at(-1)?.game && !byId(layers.at(-1).game)?.installed) drawLayer(); }
   if (m.type === 'shop') shopMessage(m);
   if (m.type === 'siteClosed') back();

@@ -63,7 +63,7 @@ public partial class MainWindow
         {
             case "connected": await CtHere(); await CtSendHome(); CtSend(new { type = "ctLink", on = true }); await CtCatchUp(); break;
             case "lost": CtSend(new { type = "ctLink", on = false }); break;
-            case "signedOut": _ctHome = null; CtSend(new { type = "chatii", signedIn = false }); break;
+            case "signedOut": _ctHome = null; Toast("You were signed out of Chatii"); CtSend(new { type = "chatii", signedIn = false }); break;
             case "home":
                 await CtSendHome(); var who = b["who"]?.ToString();
                 if (b["why"]?.ToString() == "asks") CtNote(CtName(who), "Wants to be friends on Chatii", "friends"); if (b["why"]?.ToString() == "accepted") CtNote(CtName(who), "You're friends on Chatii now", "friends"); break;
@@ -194,6 +194,11 @@ public partial class MainWindow
                     string? up = null; if (S("data") is { Length: > 0 } jpeg) { var pic2 = Convert.FromBase64String(jpeg); if (CtSniff(pic2)?.Type != "image/jpeg") throw new ChatiiException("That picture can't be used. Try another"); up = $"{_ct.Me}/{Guid.Parse(S("id")):N}.jpg"; await _ct.Upload("posts", up, pic2, "image/jpeg"); }
                     await _ct.Do("make_post", new() { ["pid"] = S("id"), ["text_in"] = S("text"), ["drawing_in"] = S("drawing") is { Length: > 0 } ink ? ink : null, ["picture_in"] = up }); CtSend(new { type = "ctDid", tag = "posted" }); break;
                 case "unpost": var left = (await _ct.Do("delete_post", new() { ["pid"] = S("id") }))?.ToString(); if (!string.IsNullOrEmpty(left)) await _ct.Remove("posts", new[] { left }); CtSend(new { type = "ctDid", tag = "unposted" }); break;
+                case "password": // with the recovery code, like Forgot password: every device is signed out, then this one signs back in
+                    var mine = _ctHome?["me"]?["username"]?.ToString() ?? throw new ChatiiException("Sign in to Chatii first"); string fresh;
+                    try { fresh = await _ct.Door("recover", mine, S("password"), S("code"), ""); } catch (ChatiiException ex) when (ex.Message.Contains("recovery code")) { throw new ChatiiException("That recovery code isn't right"); }
+                    CtSend(new { type = "ctCode", code = fresh, reset = true }); await _ct.SignIn(mine, S("password")); _ct.Start(); await CtSendHome(); break;
+                case "others": await _ct.SignOutOthers(); CtSend(new { type = "ctDid", tag = "others" }); break;
                 case "forget": await CtForgetMe(S("password")); break;
                 case "gifs": await CtGifs(S("find")); break;
                 case "gif":
@@ -334,18 +339,19 @@ public partial class MainWindow
         if ((bool?)m["clear"] == true) { if (group) await Group(null); else await CtProfile(null, null, null, !banner, banner); return; }
         if (m["data"]?.ToString() is { } text)
         {
-            var data = new byte[text.Length]; if (!Convert.TryFromBase64String(text, data, out var n) || CtSniff(data = data[..n])?.Type != "image/jpeg") throw new ChatiiException("That picture can't be used. Try another");
+            var data = new byte[text.Length]; if (!Convert.TryFromBase64String(text, data, out var n) ) throw new ChatiiException("That picture can't be used. Try another");
+            data = data[..n]; var type = CtSniff(data)?.Type; if (type != "image/jpeg" && (type != "image/webp" || CtFirstFrame(data) == null)) throw new ChatiiException("That picture can't be used. Try another");
             var name = Guid.NewGuid().ToString("N"); var plain = (bool?)m["plain"] == true;
             // the original stays on this PC, so editing again can zoom back out
             try { Directory.CreateDirectory(CtMine); if (!plain && _ctEdit != null) File.Copy(_ctEdit, Path.Combine(CtMine, name + Path.GetExtension(_ctEdit))); if (plain || _ctEdit != null) File.WriteAllText(Path.Combine(CtMine, name + ".json"), m["crop"]?.ToJsonString() ?? "{}"); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { CtForget(name); }
-            var path = $"{(group ? Guid.Parse(room).ToString() : _ct.Me)}/{name}.jpg"; try { await _ct.Upload("faces", path, data, "image/jpeg"); if (group) await Group(path); else await CtProfile(null, banner ? null : path, banner ? path : null); } catch { CtForget(name); throw; }
+            var path = $"{(group ? Guid.Parse(room).ToString() : _ct.Me)}/{name}.jpg"; try { await _ct.Upload("faces", path, data, type); if (group) await Group(path); else await CtProfile(null, banner ? null : path, banner ? path : null); } catch { CtForget(name); throw; }
             CtSend(new { type = "ctDid", tag = "face" }); return;
         }
         if ((bool?)m["edit"] == true)
         {
             if (now == "") return; var name = Path.GetFileNameWithoutExtension(now); JsonNode? crop = null; _ctEdit = null;
             try { if (Directory.Exists(CtMine)) _ctEdit = Directory.GetFiles(CtMine, name + ".*").FirstOrDefault(f => !f.EndsWith(".json")); if (File.Exists(Path.Combine(CtMine, name + ".json"))) crop = JsonNode.Parse(File.ReadAllText(Path.Combine(CtMine, name + ".json"))); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { crop = null; }
-            CtSend(new { type = "ctEdit", kind, room, crop, url = _ctEdit == null ? "/chatii/face/" + now : "/chatii/edit/" + ++_ctEdits }); return;
+            CtSend(new { type = "ctEdit", kind, room, crop, url = _ctEdit == null ? "/chatii/live/" + now : "/chatii/edit/" + ++_ctEdits }); return;
         }
         if ((m["file"]?.ToString() is { } shot ? Gallery.Find(shot) : PickCt(banner ? "Choose a banner" : group ? "Choose a group picture" : "Choose a profile picture", CtPictures)) is not { } chosen) return; _ctEdit = chosen;
         CtSend(new { type = "ctEdit", kind, room, url = "/chatii/edit/" + ++_ctEdits });
@@ -372,14 +378,27 @@ public partial class MainWindow
         if (parts[1] == "postpic" && _ctPost != null && File.Exists(_ctPost)) { ServeFile(e, _ctPost); return true; }
         if (parts[1] == "star" && CtStar(id) is { } star) { ServeFile(e, star); return true; }
         if (parts[1] == "file" && CtFile(id) is { } file) { ServeFile(e, file); return true; }
-        if (parts[1] is "face" or "post" && parts.Length == 4 && Guid.TryParse(id, out _) && Regex.IsMatch(parts[3], @"^[0-9a-f]{32}\.jpg$")) { _ = CtSendFace(e, parts[1] == "post" ? "posts" : "faces", id, parts[3]); return true; }
+        if (parts[1] is "face" or "live" or "post" && parts.Length == 4 && Guid.TryParse(id, out _) && Regex.IsMatch(parts[3], @"^[0-9a-f]{32}\.jpg$")) { _ = CtSendFace(e, parts[1] == "post" ? "posts" : "faces", id, parts[3], parts[1] == "live"); return true; }
         return false;
     }
-    async Task CtSendFace(CoreWebView2WebResourceRequestedEventArgs e, string bucket, string who, string name)
+    /// <summary>The first frame of a moving WebP as a picture of its own, or null when it doesn't move. These come from other people, so nothing in the file is trusted.</summary>
+    static byte[]? CtFirstFrame(byte[] b)
+    {
+        static (int At, int Size)? Find(byte[] b, int from, int to, Func<string, bool> want)
+        {
+            while (from + 8 <= to) { var size = BitConverter.ToUInt32(b, from + 4); if (size > to - from - 8) return null; if (want(Encoding.Latin1.GetString(b, from, 4))) return (from, (int)size); from += 8 + (int)(size + (size & 1)); }
+            return null;
+        }
+        if (CtSniff(b)?.Ext != ".webp" || Find(b, 12, b.Length, k => k == "ANMF") is not { Size: > 24 } f || Find(b, f.At + 24, f.At + 8 + f.Size, k => k is "VP8 " or "VP8L") is not { } pic) return null;
+        var part = b.AsSpan(pic.At, 8 + pic.Size); var odd = pic.Size & 1; var o = new MemoryStream(); o.Write("RIFF"u8); o.Write(BitConverter.GetBytes(4 + part.Length + odd)); o.Write("WEBP"u8); o.Write(part); if (odd == 1) o.WriteByte(0); return o.ToArray();
+    }
+    /// <summary>A profile, banner, group or post picture. Moving ones are kept still: only "live" gives the moving one, for while it's hovered over.</summary>
+    async Task CtSendFace(CoreWebView2WebResourceRequestedEventArgs e, string bucket, string who, string name, bool live)
     {
         using var wait = e.GetDeferral(); var dir = Path.Combine(CtDir, bucket); var kept = Path.Combine(dir, name); byte[]? b = null;
         try { if (File.Exists(kept)) b = await File.ReadAllBytesAsync(kept); else if ((b = await _ct.Download(bucket, $"{who}/{name}")) != null) { Directory.CreateDirectory(dir); await File.WriteAllBytesAsync(kept, b); } } catch (Exception ex) when (ex is ChatiiException or IOException or UnauthorizedAccessException) { }
-        e.Response = b == null ? _env!.CreateWebResourceResponse(null, 404, "Not found", "") : _env!.CreateWebResourceResponse(new MemoryStream(b), 200, "OK", "Content-Type: image/jpeg\nCache-Control: max-age=86400"); wait.Complete();
+        var still = b == null ? null : CtFirstFrame(b); if (!live) b = still ?? b;
+        e.Response = b == null ? _env!.CreateWebResourceResponse(null, 404, "Not found", "") : _env!.CreateWebResourceResponse(new MemoryStream(b), 200, "OK", $"Content-Type: {CtSniff(b)?.Type ?? "image/jpeg"}\nCache-Control: max-age=86400"); wait.Complete();
     }
     /// <summary>A picture or video, a piece at a time when the player asks for that, so long videos can be skipped through.</summary>
     void ServeFile(CoreWebView2WebResourceRequestedEventArgs e, string file)
@@ -402,7 +421,8 @@ public partial class MainWindow
         core.AddWebResourceRequestedFilter(Origin + "*", CoreWebView2WebResourceContext.All); core.WebResourceRequested += Serve; core.NavigationStarting += (_, x) => x.Cancel = !x.Uri.StartsWith(Origin); core.NewWindowRequested += (_, x) => x.Handled = true;
         core.WindowCloseRequested += (_, _) => { o.Close(); if (_ctOver == o) _ctOver = null; }; e.NewWindow = core; wait.Complete();
     }
-    void CtOver(bool on, int w, int h) { if (_ctOver == null) return; if (on) _ctOver.Place(w, h); else _ctOver.Away(); }
+    int _ctOverTall;
+    void CtOver(bool on, int w, int h) { _ctOverTall = on && _ctOver != null ? h + 18 : 0; if (_ctOver == null) return; if (on) _ctOver.Place(w, h); else _ctOver.Away(); }
 
     /// <summary>What the menu over a game offers for Chatii. The page keeps the list, since it runs the calls.</summary>
     List<(string, string)> CtMenu(Game g)

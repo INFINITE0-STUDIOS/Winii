@@ -49,14 +49,15 @@ Winii isn't code signed, so Windows may show a "Windows protected your PC" messa
 - Post on your profile for your friends, with likes and comments
 - Ask friends to play a game, or send a screenshot or achievement from the in-game menu
 - Play retro games together over the internet through RetroArch, when you both have the same game
-- Profile and group pictures you can crop, and a status that shows what you're playing. Turn on Invisible to hide it
-- Blocking and reporting, and you can delete your account at any time
+- Profile, banner and group pictures you can crop, including GIFs that play when you hover over them, and a status that shows what you're playing. Turn on Invisible to hide it
+- Blocking and reporting. Reset your password with your recovery code, sign out your other devices, or delete your account at any time
 - Discord and Steam Chat are behind the same taskbar icon
 
 **Everything else**
 - A plaza of critters, with a real day and night, the real moon phase and decorations for holidays and your birthday
 - Themes you can make and share, your own music and a screensaver
 - Calendar with holidays and reminders, weather, and notes
+- Notifications that show over other apps, with Do not disturb
 - Spotify player with lyrics, and Discord status, friends and calls
 - File, browser, sound, Bluetooth, display and power controls
 - A second screen, if you have one
